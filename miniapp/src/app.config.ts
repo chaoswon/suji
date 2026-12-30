@@ -1,4 +1,5 @@
 export default defineAppConfig({
+  entryPagePath: 'pages/today/index',
   pages: [
     'pages/today/index',
     'pages/train/index',
@@ -8,6 +9,7 @@ export default defineAppConfig({
     'pages/session-detail/index',
     'pages/body-log/index',
     'pages/goal/index',
+    'pages/index/index',
   ],
   window: {
     navigationStyle: 'custom',

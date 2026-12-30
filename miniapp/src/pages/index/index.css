@@ -1,0 +1,21 @@
+.entry-redirect {
+  min-height: 100vh;
+  background-color: var(--bg-canvas);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 32px;
+}
+
+.entry-redirect__brand {
+  font-size: var(--text-brand);
+  font-weight: 700;
+  color: var(--ink-primary);
+  letter-spacing: -0.03em;
+  margin-bottom: 24px;
+}
+
+.entry-redirect__btn {
+  max-width: 240px;
+}

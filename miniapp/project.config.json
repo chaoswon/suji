@@ -1,11 +1,11 @@
 {
   "setting": {
     "urlCheck": false,
-    "es6": true,
-    "postcss": true,
-    "minified": true,
+    "es6": false,
+    "postcss": false,
+    "minified": false,
     "uglifyFileName": false,
-    "enhance": true,
+    "enhance": false,
     "packNpmRelationList": [],
     "babelSetting": {
       "ignore": [],
@@ -13,11 +13,11 @@
       "outputPath": ""
     },
     "useCompilerPlugins": false,
-    "minifyWXML": true,
+    "minifyWXML": false,
     "compileWorklet": false,
-    "uploadWithSourceMap": true,
+    "uploadWithSourceMap": false,
     "packNpmManually": false,
-    "minifyWXSS": true,
+    "minifyWXSS": false,
     "localPlugins": false,
     "disableUseStrict": false,
     "condition": false,
