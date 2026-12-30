@@ -58,7 +58,6 @@ export class BodyRecordsService {
   detail(userId: string, id: string) {
     return this.prisma.bodyRecord.findFirst({
       where: { id, userId },
-      include: { reports: true },
     });
   }
 

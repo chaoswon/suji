@@ -2,8 +2,11 @@
   "compilerOptions": {
     "target": "es2020",
     "module": "esnext",
+    "moduleResolution": "node",
     "jsx": "react-jsx",
     "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
     "baseUrl": ".",
     "paths": {
       "@/*": ["src/*"]

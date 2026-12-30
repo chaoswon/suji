@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { CreateTrainingSessionDto, ExerciseSetDto, TrainingExerciseDto } from './dto/create-training-session.dto';
@@ -6,6 +7,34 @@ import { CreateTrainingSessionDto, ExerciseSetDto, TrainingExerciseDto } from '.
 @Injectable()
 export class TrainingService {
   constructor(private readonly prisma: PrismaService) {}
+
+  private toDateKey(date: Date) {
+    return date.toISOString().slice(0, 10);
+  }
+
+  private async ensureUniqueSessionDate(
+    prisma: Prisma.TransactionClient,
+    userId: string,
+    sessionDate: Date,
+    excludeId?: string,
+  ) {
+    const dayStart = new Date(sessionDate);
+    dayStart.setUTCHours(0, 0, 0, 0);
+    const dayEnd = new Date(sessionDate);
+    dayEnd.setUTCHours(23, 59, 59, 999);
+
+    const existing = await prisma.trainingSession.findFirst({
+      where: {
+        userId,
+        sessionDate: { gte: dayStart, lte: dayEnd },
+        ...(excludeId ? { id: { not: excludeId } } : {}),
+      },
+    });
+
+    if (existing) {
+      throw new BadRequestException(`你在 ${this.toDateKey(sessionDate)} 已有一条训练记录，请先删除后再补录`);
+    }
+  }
 
   private normalizeExerciseSets(exercise: TrainingExerciseDto): ExerciseSetDto[] {
     if (exercise.sets?.length) {
@@ -72,14 +101,19 @@ export class TrainingService {
   }
 
   async create(userId: string, dto: CreateTrainingSessionDto) {
+    const sessionDate = new Date(dto.sessionDate);
+
     const exercisePayload = this.summarizeExercises(dto.exercises);
     const totalVolume = exercisePayload.reduce((sum, item) => sum + item.totalVolume, 0);
     const estimatedOneRm = Math.max(...exercisePayload.map((item) => item.estimatedOneRm), 0);
 
-    return this.prisma.trainingSession.create({
+    return this.prisma.$transaction(async (transaction) => {
+      await this.ensureUniqueSessionDate(transaction, userId, sessionDate);
+
+      return transaction.trainingSession.create({
       data: {
         userId,
-        sessionDate: new Date(dto.sessionDate),
+        sessionDate,
         bodyPart: dto.bodyPart,
         note: dto.note,
         totalVolume,
@@ -107,7 +141,8 @@ export class TrainingService {
         },
       },
       include: { exercises: { include: { sets: true } } },
-    });
+      });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
   detail(userId: string, id: string) {
@@ -118,19 +153,23 @@ export class TrainingService {
   }
 
   async update(userId: string, id: string, dto: CreateTrainingSessionDto) {
-    await this.prisma.trainingSession.findFirstOrThrow({ where: { id, userId } });
-
-    await this.prisma.exerciseSet.deleteMany({ where: { exercise: { sessionId: id } } });
-    await this.prisma.trainingExercise.deleteMany({ where: { sessionId: id } });
+    const sessionDate = new Date(dto.sessionDate);
 
     const exercisePayload = this.summarizeExercises(dto.exercises);
     const totalVolume = exercisePayload.reduce((sum, item) => sum + item.totalVolume, 0);
     const estimatedOneRm = Math.max(...exercisePayload.map((item) => item.estimatedOneRm), 0);
 
-    return this.prisma.trainingSession.update({
+    return this.prisma.$transaction(async (transaction) => {
+      await transaction.trainingSession.findFirstOrThrow({ where: { id, userId } });
+      await this.ensureUniqueSessionDate(transaction, userId, sessionDate, id);
+
+      await transaction.exerciseSet.deleteMany({ where: { exercise: { sessionId: id } } });
+      await transaction.trainingExercise.deleteMany({ where: { sessionId: id } });
+
+      return transaction.trainingSession.update({
       where: { id },
       data: {
-        sessionDate: new Date(dto.sessionDate),
+        sessionDate,
         bodyPart: dto.bodyPart,
         note: dto.note,
         totalVolume,
@@ -158,12 +197,18 @@ export class TrainingService {
         },
       },
       include: { exercises: { include: { sets: true } } },
-    });
+      });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
   async remove(userId: string, id: string) {
-    await this.prisma.trainingSession.findFirstOrThrow({ where: { id, userId } });
+    return this.prisma.$transaction(async (transaction) => {
+      await transaction.trainingSession.findFirstOrThrow({ where: { id, userId } });
 
-    return this.prisma.trainingSession.delete({ where: { id } });
+      await transaction.exerciseSet.deleteMany({ where: { exercise: { sessionId: id } } });
+      await transaction.trainingExercise.deleteMany({ where: { sessionId: id } });
+
+      return transaction.trainingSession.delete({ where: { id } });
+    });
   }
 }

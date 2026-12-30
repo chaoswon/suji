@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Put } from '@nestjs/common';
+import { Body, Controller, Get, Post, Put } from '@nestjs/common';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { CreateDeleteRequestDto } from './dto/create-delete-request.dto';
 import { UpsertGoalDto } from './dto/upsert-goal.dto';
 import { UpsertProfileDto } from './dto/upsert-profile.dto';
 import { UsersService } from './users.service';
@@ -26,5 +27,15 @@ export class UsersController {
   @Put('goal')
   upsertGoal(@CurrentUser() user: { id: string }, @Body() dto: UpsertGoalDto) {
     return this.usersService.upsertGoal(user.id, dto);
+  }
+
+  @Post('delete-requests')
+  createDeleteRequest(@CurrentUser() user: { id: string }, @Body() dto: CreateDeleteRequestDto) {
+    return this.usersService.createDeleteRequest(user.id, dto);
+  }
+
+  @Get('delete-requests')
+  listDeleteRequests(@CurrentUser() user: { id: string }) {
+    return this.usersService.listDeleteRequests(user.id);
   }
 }

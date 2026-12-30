@@ -18,6 +18,8 @@ export class UpsertProfileDto {
 
   @IsOptional()
   @IsNumber()
+  @Min(1)
+  @Max(300)
   heightCm?: number;
 
   @IsOptional()

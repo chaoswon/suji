@@ -1,5 +1,5 @@
 import { GoalType } from '@prisma/client';
-import { IsEnum, IsInt, IsNumber, IsObject, IsOptional, IsString } from 'class-validator';
+import { IsDateString, IsEnum, IsInt, IsNumber, IsObject, IsOptional, Max, Min } from 'class-validator';
 
 export class UpsertGoalDto {
   @IsEnum(GoalType)
@@ -7,14 +7,18 @@ export class UpsertGoalDto {
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
   targetWeightKg?: number;
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
+  @Max(100)
   targetBodyFat?: number;
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
   targetWaistCm?: number;
 
   @IsOptional()
@@ -23,13 +27,14 @@ export class UpsertGoalDto {
 
   @IsOptional()
   @IsInt()
+  @Min(1)
   targetCycleDays?: number;
 
   @IsOptional()
-  @IsString()
+  @IsDateString()
   startDate?: string;
 
   @IsOptional()
-  @IsString()
+  @IsDateString()
   endDate?: string;
 }

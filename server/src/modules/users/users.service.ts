@@ -1,5 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
+import { DeleteRequestStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { CreateDeleteRequestDto } from './dto/create-delete-request.dto';
 import { UpsertGoalDto } from './dto/upsert-goal.dto';
 import { UpsertProfileDto } from './dto/upsert-profile.dto';
 
@@ -60,6 +62,35 @@ export class UsersService {
         startDate: dto.startDate ? new Date(dto.startDate) : null,
         endDate: dto.endDate ? new Date(dto.endDate) : null,
       },
+    });
+  }
+
+  async createDeleteRequest(userId: string, dto: CreateDeleteRequestDto) {
+    return this.prisma.$transaction(async (transaction) => {
+      const existing = await transaction.deleteRequest.findFirst({
+        where: {
+          userId,
+          status: { in: [DeleteRequestStatus.PENDING, DeleteRequestStatus.REVIEWING] },
+        },
+      });
+
+      if (existing) {
+        throw new ConflictException('A delete request is already in progress');
+      }
+
+      return transaction.deleteRequest.create({
+        data: {
+          userId,
+          reason: dto.reason,
+        },
+      });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
+  listDeleteRequests(userId: string) {
+    return this.prisma.deleteRequest.findMany({
+      where: { userId },
+      orderBy: { submittedAt: 'desc' },
     });
   }
 }

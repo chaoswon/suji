@@ -9,8 +9,6 @@ datasource db {
 
 enum UserRole {
   USER
-  COACH
-  ADMIN
 }
 
 enum Gender {
@@ -35,205 +33,156 @@ enum TrainingPhase {
   MAINTAINING
 }
 
-enum BodyPhotoType {
-  FRONT
-  SIDE
-  BACK
-  OTHER
-}
-
-enum FileType {
-  IMAGE
-  PDF
-}
-
-enum ApplicationStatus {
+enum DeleteRequestStatus {
   PENDING
-  APPROVED
+  REVIEWING
+  COMPLETED
   REJECTED
 }
 
 model User {
-  id                 String                 @id @default(cuid())
-  openId             String                 @unique
-  unionId            String?                @unique
-  phone              String?                @unique
-  nickname           String?
-  avatarUrl          String?
-  role               UserRole               @default(USER)
-  isActive           Boolean                @default(true)
-  profile            UserProfile?
-  goal               UserGoal?
-  bodyRecords        BodyRecord[]
-  bodyReports        BodyReport[]
-  progressPhotos     ProgressPhoto[]
-  trainingSessions   TrainingSession[]
-  coachApplications  CoachApplication[]     @relation("UserCoachApplications")
-  managedApplications CoachApplication[]    @relation("ReviewerCoachApplications")
-  coachRelations     CoachStudentRelation[] @relation("CoachRelations")
-  studentRelations   CoachStudentRelation[] @relation("StudentRelations")
-  createdAt          DateTime               @default(now())
-  updatedAt          DateTime               @updatedAt
+  id               String            @id @default(cuid())
+  openId           String            @unique @map("open_id")
+  unionId          String?           @unique @map("union_id")
+  phone            String?           @unique
+  nickname         String?
+  avatarUrl        String?           @map("avatar_url")
+  role             UserRole          @default(USER)
+  isActive         Boolean           @default(true) @map("is_active")
+  profile          UserProfile?
+  goal             UserGoal?
+  bodyRecords      BodyRecord[]
+  trainingSessions TrainingSession[]
+  deleteRequests   DeleteRequest[]
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+
+  @@map("users")
 }
 
 model UserProfile {
-  id            String        @id @default(cuid())
-  userId        String        @unique
+  id            String         @id @default(cuid())
+  userId        String         @unique @map("user_id")
   gender        Gender?
   age           Int?
-  heightCm      Float?
-  trainingPhase TrainingPhase?
+  heightCm      Float?         @map("height_cm")
+  trainingPhase TrainingPhase? @map("training_phase")
   note          String?
-  user          User          @relation(fields: [userId], references: [id])
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  user          User           @relation(fields: [userId], references: [id])
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  @@map("user_profiles")
 }
 
 model UserGoal {
-  id               String    @id @default(cuid())
-  userId           String    @unique
-  goalType         GoalType
-  targetWeightKg   Float?
-  targetBodyFat    Float?
-  targetWaistCm    Float?
-  targetStrength   Json?
-  targetCycleDays  Int?
-  startDate        DateTime?
-  endDate          DateTime?
-  user             User      @relation(fields: [userId], references: [id])
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  id              String    @id @default(cuid())
+  userId          String    @unique @map("user_id")
+  goalType        GoalType  @map("goal_type")
+  targetWeightKg  Float?    @map("target_weight_kg")
+  targetBodyFat   Float?    @map("target_body_fat")
+  targetWaistCm   Float?    @map("target_waist_cm")
+  targetStrength  Json?     @map("target_strength")
+  targetCycleDays Int?      @map("target_cycle_days")
+  startDate       DateTime? @map("start_date")
+  endDate         DateTime? @map("end_date")
+  user            User      @relation(fields: [userId], references: [id])
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@map("user_goals")
 }
 
 model BodyRecord {
-  id              String     @id @default(cuid())
-  userId          String
-  recordDate      DateTime
-  heightCm        Float?
-  weightKg        Float?
-  bodyFatRate     Float?
-  skeletalMuscle  Float?
-  bmi             Float?
-  chestCm         Float?
-  waistCm         Float?
-  hipCm           Float?
-  armCm           Float?
-  thighCm         Float?
-  calfCm          Float?
-  shoulderCm      Float?
-  extraMetrics    Json?
-  note            String?
-  user            User       @relation(fields: [userId], references: [id])
-  reports         BodyReport[]
-  createdAt       DateTime   @default(now())
-  updatedAt       DateTime   @updatedAt
+  id             String   @id @default(cuid())
+  userId         String   @map("user_id")
+  recordDate     DateTime @map("record_date")
+  heightCm       Float?   @map("height_cm")
+  weightKg       Float?   @map("weight_kg")
+  bodyFatRate    Float?   @map("body_fat_rate")
+  skeletalMuscle Float?   @map("skeletal_muscle")
+  bmi            Float?
+  chestCm        Float?   @map("chest_cm")
+  waistCm        Float?   @map("waist_cm")
+  hipCm          Float?   @map("hip_cm")
+  armCm          Float?   @map("arm_cm")
+  thighCm        Float?   @map("thigh_cm")
+  calfCm         Float?   @map("calf_cm")
+  shoulderCm     Float?   @map("shoulder_cm")
+  extraMetrics   Json?    @map("extra_metrics")
+  note           String?
+  user           User     @relation(fields: [userId], references: [id])
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
 
   @@index([userId, recordDate])
-}
-
-model BodyReport {
-  id            String      @id @default(cuid())
-  userId        String
-  bodyRecordId  String?
-  fileType      FileType
-  fileUrl       String
-  reportDate    DateTime
-  note          String?
-  user          User        @relation(fields: [userId], references: [id])
-  bodyRecord    BodyRecord? @relation(fields: [bodyRecordId], references: [id])
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
-
-  @@index([userId, reportDate])
-}
-
-model ProgressPhoto {
-  id           String        @id @default(cuid())
-  userId       String
-  photoType    BodyPhotoType
-  fileUrl      String
-  shotDate     DateTime
-  note         String?
-  user         User          @relation(fields: [userId], references: [id])
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
-
-  @@index([userId, shotDate])
+  @@map("body_records")
 }
 
 model TrainingSession {
-  id             String              @id @default(cuid())
-  userId         String
-  sessionDate    DateTime
-  bodyPart       String
+  id             String             @id @default(cuid())
+  userId         String             @map("user_id")
+  sessionDate    DateTime           @map("session_date")
+  bodyPart       String             @map("body_part")
   note           String?
-  totalVolume    Float?              @default(0)
-  estimatedOneRm Float?              @default(0)
-  user           User                @relation(fields: [userId], references: [id])
+  totalVolume    Float?             @default(0) @map("total_volume")
+  estimatedOneRm Float?             @default(0) @map("estimated_one_rm")
+  user           User               @relation(fields: [userId], references: [id])
   exercises      TrainingExercise[]
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
 
   @@index([userId, sessionDate])
+  @@map("training_sessions")
 }
 
 model TrainingExercise {
-  id               String         @id @default(cuid())
-  sessionId        String
-  name             String
-  equipment        String?
-  bodyPart         String?
-  bestWeightKg     Float?         @default(0)
-  totalVolume      Float?         @default(0)
-  estimatedOneRm   Float?         @default(0)
-  session          TrainingSession @relation(fields: [sessionId], references: [id])
-  sets             ExerciseSet[]
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
+  id             String          @id @default(cuid())
+  sessionId      String          @map("session_id")
+  name           String
+  equipment      String?
+  bodyPart       String?         @map("body_part")
+  bestWeightKg   Float?          @default(0) @map("best_weight_kg")
+  totalVolume    Float?          @default(0) @map("total_volume")
+  estimatedOneRm Float?          @default(0) @map("estimated_one_rm")
+  session        TrainingSession @relation(fields: [sessionId], references: [id])
+  sets           ExerciseSet[]
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  @@map("training_exercises")
 }
 
 model ExerciseSet {
-  id               String           @id @default(cuid())
-  exerciseId       String
-  setIndex         Int
-  weightKg         Float?
-  reps             Int?
-  durationSeconds  Int?
-  distanceMeters   Float?
-  rpe              Float?
-  note             String?
-  exercise         TrainingExercise @relation(fields: [exerciseId], references: [id])
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  id              String           @id @default(cuid())
+  exerciseId      String           @map("exercise_id")
+  setIndex        Int              @map("set_index")
+  weightKg        Float?           @map("weight_kg")
+  reps            Int?
+  durationSeconds Int?             @map("duration_seconds")
+  distanceMeters  Float?           @map("distance_meters")
+  rpe             Float?
+  note            String?
+  exercise        TrainingExercise @relation(fields: [exerciseId], references: [id])
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  @@map("exercise_sets")
 }
 
-model CoachApplication {
-  id            String            @id @default(cuid())
-  userId        String
-  reason        String
-  status        ApplicationStatus @default(PENDING)
-  reviewNote    String?
-  reviewedById  String?
-  reviewedAt    DateTime?
-  user          User              @relation("UserCoachApplications", fields: [userId], references: [id])
-  reviewedBy    User?             @relation("ReviewerCoachApplications", fields: [reviewedById], references: [id])
-  createdAt     DateTime          @default(now())
-  updatedAt     DateTime          @updatedAt
+model DeleteRequest {
+  id           String              @id @default(cuid())
+  userId       String              @map("user_id")
+  reason       String
+  status       DeleteRequestStatus @default(PENDING)
+  reviewRemark String?             @map("review_remark")
+  submittedAt  DateTime            @default(now()) @map("submitted_at")
+  reviewedAt   DateTime?           @map("reviewed_at")
+  completedAt  DateTime?           @map("completed_at")
+  createdAt    DateTime            @default(now()) @map("created_at")
+  updatedAt    DateTime            @updatedAt @map("updated_at")
+  user         User                @relation(fields: [userId], references: [id])
 
-  @@index([userId, status])
-}
-
-model CoachStudentRelation {
-  id          String   @id @default(cuid())
-  coachId     String
-  studentId   String
-  startedAt   DateTime @default(now())
-  endedAt     DateTime?
-  note        String?
-  coach       User     @relation("CoachRelations", fields: [coachId], references: [id])
-  student     User     @relation("StudentRelations", fields: [studentId], references: [id])
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  @@unique([coachId, studentId])
+  @@index([userId, submittedAt])
+  @@map("delete_requests")
 }

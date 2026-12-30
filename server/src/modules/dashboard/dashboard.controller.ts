@@ -12,7 +12,7 @@ export class DashboardController {
   }
 
   @Get('overview')
-  overview(@CurrentUser() user: { id: string; role: 'USER' | 'COACH' | 'ADMIN' }, @Query('rangeDays') rangeDays?: string) {
-    return this.dashboardService.overview(user.id, user.role, rangeDays ? Number(rangeDays) : 30);
+  overview(@CurrentUser() user: { id: string }, @Query('rangeDays') rangeDays?: string) {
+    return this.dashboardService.overview(user.id, rangeDays ? Number(rangeDays) : 30);
   }
 }

@@ -2,12 +2,14 @@ import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from
 import { JwtService } from '@nestjs/jwt';
 import { Reflector } from '@nestjs/core';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
+import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly jwtService: JwtService,
+    private readonly prisma: PrismaService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -29,12 +31,27 @@ export class JwtAuthGuard implements CanActivate {
 
     const token = authorization.slice(7);
 
+    let payload: { sub: string };
     try {
-      const payload = await this.jwtService.verifyAsync<{ sub: string; role: string }>(token);
-      request.user = { id: payload.sub, role: payload.role };
-      return true;
+      payload = await this.jwtService.verifyAsync<{ sub: string }>(token);
     } catch {
       throw new UnauthorizedException('Invalid token');
     }
+
+    if (!payload.sub) {
+      throw new UnauthorizedException('Invalid token');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: payload.sub },
+      select: { id: true, role: true, isActive: true },
+    });
+
+    if (!user?.isActive) {
+      throw new UnauthorizedException('User is inactive or missing');
+    }
+
+    request.user = { id: user.id, role: user.role };
+    return true;
   }
 }

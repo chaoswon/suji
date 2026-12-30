@@ -1,0 +1,94 @@
+.body-log-page {
+  background-color: var(--bg-canvas);
+}
+
+.body-log-band {
+  background-color: var(--bg-surface);
+}
+
+.body-log-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 12px 20px;
+  background-color: var(--bg-surface);
+}
+
+.body-log-row__label {
+  flex-shrink: 0;
+  font-size: var(--text-body);
+  color: var(--ink-primary);
+  line-height: 1.4;
+}
+
+.body-log-row__picker {
+  display: flex;
+  align-items: center;
+  padding: 6px 0 6px 16px;
+}
+
+.body-log-row__value {
+  font-size: var(--text-body);
+  font-weight: 500;
+  color: var(--ink-primary);
+  line-height: 1.4;
+}
+
+.body-log-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  line-height: 28px;
+  min-height: 28px;
+  margin-left: 16px;
+  padding: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  color: var(--ink-primary);
+  text-align: right;
+  background-color: transparent;
+}
+
+.body-log-calc {
+  padding: 0 20px 14px;
+  background-color: var(--bg-surface);
+}
+
+.body-log-calc__text {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+  line-height: 1.5;
+}
+
+.body-log-section-head {
+  padding: 24px 20px 8px;
+}
+
+.body-log-section-title {
+  font-size: var(--text-heading);
+  font-weight: 600;
+  color: var(--ink-primary);
+  line-height: 1.4;
+}
+
+.body-log-note {
+  padding: 14px 20px;
+  background-color: var(--bg-surface);
+}
+
+.body-log-note__input {
+  width: 100%;
+  height: 104px;
+  padding: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: 1.5;
+  color: var(--ink-primary);
+  background-color: transparent;
+}
+
+.body-log-actions {
+  padding: 24px 20px;
+}

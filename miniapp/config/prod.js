@@ -1,8 +1,7 @@
 module.exports = {
   env: {
     NODE_ENV: '"production"',
-    TARO_APP_API_BASE: '"http://117.72.183.165:3000/api"',
-    TARO_APP_MOCK_MODE: '"false"',
+    TARO_APP_API_BASE: '"https://suji.chaoswon.club/api"',
   },
   mini: {
     postcss: {

@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { UserRole } from '@prisma/client';
@@ -18,15 +18,11 @@ export class AuthService {
   ) {}
 
   private async resolveWechatIdentity(code: string) {
-    const useMockLogin = this.configService.get<string>('WECHAT_MOCK_LOGIN', 'true') === 'true';
     const appId = this.configService.get<string>('WECHAT_APP_ID');
     const appSecret = this.configService.get<string>('WECHAT_APP_SECRET');
 
-    if (useMockLogin || !appId || !appSecret) {
-      return {
-        openId: `mock-openid-${code}`,
-        unionId: undefined,
-      };
+    if (!appId || !appSecret) {
+      throw new ServiceUnavailableException('WeChat login is not configured');
     }
 
     try {
@@ -48,16 +44,17 @@ export class AuthService {
         openId: response.data.openid as string,
         unionId: response.data.unionid as string | undefined,
       };
-    } catch (error) {
-      this.logger.warn(`Wechat login fallback to mock identity: ${String(error)}`);
-      return {
-        openId: `mock-openid-${code}`,
-        unionId: undefined,
-      };
+    } catch {
+      this.logger.warn('WeChat login failed');
+      throw new UnauthorizedException('WeChat login failed');
     }
   }
 
   async wechatLogin(dto: WechatLoginDto) {
+    if (!dto.code.trim()) {
+      throw new BadRequestException('WeChat code is required');
+    }
+
     const { openId, unionId } = await this.resolveWechatIdentity(dto.code);
 
     const user = await this.prisma.user.upsert({
