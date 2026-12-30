@@ -5,8 +5,8 @@ import SegmentedControl from '@/components/SegmentedControl/index'
 import type { SegmentedOption } from '@/components/SegmentedControl/index'
 import TopBar from '@/components/TopBar/index'
 import { useSujiStore } from '@/store/useSujiStore'
-import type { MuscleGroup, PlanExerciseTemplate } from '@/types/domain'
-import { displayNumberToKg, kgToDisplayNumber } from '@/utils/format'
+import type { MuscleGroup, PlanExerciseTemplate, Weekday } from '@/types/domain'
+import { ALL_WEEKDAYS, displayNumberToKg, getWeekdayShort, kgToDisplayNumber } from '@/utils/format'
 import './index.css'
 
 type ExerciseFilter = '全部' | MuscleGroup
@@ -44,6 +44,9 @@ function goBackSafe(): void {
 export default function PlanEditorPage() {
   const router = useRouter()
   const editId = router.params.id || ''
+  const presetWeekdayRaw = Number(router.params.weekday || 0)
+  const presetWeekday: Weekday | null =
+    presetWeekdayRaw >= 1 && presetWeekdayRaw <= 7 ? (presetWeekdayRaw as Weekday) : null
 
   const plans = useSujiStore((state) => state.plans)
   const exercises = useSujiStore((state) => state.exercises)
@@ -63,6 +66,12 @@ export default function PlanEditorPage() {
   const [durationText, setDurationText] = useState(
     existingPlan ? String(existingPlan.estimatedMinutes) : '45',
   )
+  const [weekdays, setWeekdays] = useState<Weekday[]>(() => {
+    if (existingPlan && Array.isArray(existingPlan.weekdays)) {
+      return [...existingPlan.weekdays]
+    }
+    return presetWeekday ? [presetWeekday] : []
+  })
   const [items, setItems] = useState<PlanDraftItem[]>(() =>
     existingPlan
       ? existingPlan.exercises.map((tpl) => ({
@@ -107,6 +116,12 @@ export default function PlanEditorPage() {
       )
     })
   }, [exercises, pickerFilter, pickerQuery])
+
+  const handleToggleWeekday = (day: Weekday) => {
+    setWeekdays((prev) =>
+      prev.includes(day) ? prev.filter((item) => item !== day) : [...prev, day].sort((a, b) => a - b),
+    )
+  }
 
   const handleToggleExercise = (exerciseId: string) => {
     if (selectedIds.has(exerciseId)) {
@@ -197,6 +212,7 @@ export default function PlanEditorPage() {
       name: trimmedName,
       subtitle: subtitle.trim(),
       estimatedMinutes: Number(durationText) || 45,
+      weekdays,
       exercises: templates,
     })
     Taro.showToast({ title: '训练计划已保存', icon: 'success' })
@@ -255,7 +271,7 @@ export default function PlanEditorPage() {
             onInput={(event) => setSubtitle(event.detail.value)}
           />
         </View>
-        <View className="plan-row">
+        <View className="plan-row hairline-bottom">
           <Text className="plan-row__label">预计时长</Text>
           <View className="plan-control">
             <SegmentedControl
@@ -264,6 +280,30 @@ export default function PlanEditorPage() {
               value={durationText}
               onChange={setDurationText}
             />
+          </View>
+        </View>
+        <View className="plan-weekdays">
+          <View className="plan-weekdays__head">
+            <Text className="plan-row__label">每周执行日</Text>
+            <Text className="plan-weekdays__hint">
+              {weekdays.length > 0 ? '点击可多选或取消' : '不选则作为灵活部位'}
+            </Text>
+          </View>
+          <View className="plan-weekdays__grid">
+            {ALL_WEEKDAYS.map((day, idx) => {
+              const active = weekdays.includes(day)
+              return (
+                <View
+                  key={day}
+                  className={`plan-weekdays__cell${active ? ' is-active' : ''}${
+                    idx === ALL_WEEKDAYS.length - 1 ? ' is-last' : ''
+                  }`}
+                  onClick={() => handleToggleWeekday(day)}
+                >
+                  <Text className="plan-weekdays__label">{getWeekdayShort(day)}</Text>
+                </View>
+              )
+            })}
           </View>
         </View>
       </View>

@@ -308,3 +308,56 @@
     transition: none;
   }
 }
+
+.plan-weekdays {
+  padding: 12px 20px 16px;
+}
+
+.plan-weekdays__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.plan-weekdays__hint {
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+}
+
+.plan-weekdays__grid {
+  display: flex;
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  overflow: hidden;
+  background-color: var(--bg-canvas);
+}
+
+.plan-weekdays__cell {
+  flex: 1;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-right: 1px solid var(--border-hairline);
+  transition: background-color 160ms var(--ease-out);
+}
+
+.plan-weekdays__cell.is-last {
+  border-right: none;
+}
+
+.plan-weekdays__cell.is-active {
+  background-color: var(--accent);
+}
+
+.plan-weekdays__label {
+  font-size: var(--text-body);
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.plan-weekdays__cell.is-active .plan-weekdays__label {
+  color: #FFFFFF;
+  font-weight: 600;
+}

@@ -282,3 +282,61 @@
   color: var(--ink-muted);
   line-height: 1.5;
 }
+
+.today-sheet-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 200;
+  background-color: rgba(17, 21, 24, 0.42);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.today-sheet {
+  background-color: var(--bg-surface);
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+
+.today-sheet__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+}
+
+.today-sheet__title {
+  font-size: var(--text-heading);
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.today-sheet__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+}
+
+.today-sheet__main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  margin-right: 12px;
+}
+
+.today-sheet__name {
+  font-size: var(--text-body);
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.today-sheet__sub {
+  margin-top: 4px;
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+}

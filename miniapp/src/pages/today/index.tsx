@@ -1,17 +1,22 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Button, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import CadenceStrip from '@/components/CadenceStrip/index'
 import TopBar from '@/components/TopBar/index'
 import { useSujiStore } from '@/store/useSujiStore'
-import type { BodyRecord, WorkoutPlan } from '@/types/domain'
+import type { BodyRecord } from '@/types/domain'
 import {
   formatChineseDate,
   formatDuration,
   formatShortMonthDay,
   formatVolume,
+  formatWeekdays,
   formatWeight,
+  getNextScheduledDay,
   getPhaseLabel,
+  getPlanForWeekday,
+  getTodayWeekday,
+  getWeekdayLabel,
   getWeeklyCadence,
   parseDateKey,
 } from '@/utils/format'
@@ -32,6 +37,8 @@ function getThirtyDayBaseline(records: BodyRecord[], latest: BodyRecord): BodyRe
 }
 
 export default function TodayPage() {
+  const [swapOpen, setSwapOpen] = useState(false)
+
   const hydrated = useSujiStore((state) => state.hydrated)
   const auth = useSujiStore((state) => state.auth)
   const onboardingCompleted = useSujiStore((state) => state.onboardingCompleted)
@@ -45,12 +52,14 @@ export default function TodayPage() {
 
   const unit = preferences.weightUnit
   const needsSetup = !auth.isLoggedIn || !onboardingCompleted
+  const todayWeekday = getTodayWeekday()
+  const todayWeekdayLabel = getWeekdayLabel(todayWeekday)
 
   useEffect(() => {
     if (hydrated && !auth.isLoggedIn && !hasAutoGuidedOnboarding) {
       hasAutoGuidedOnboarding = true
       Taro.navigateTo({ url: '/pages/onboarding/index' }).catch(() => {
-        // Fallback: stay on welcome screen
+        // Stay on welcome band if navigation fails
       })
     }
   }, [hydrated, auth.isLoggedIn])
@@ -60,19 +69,22 @@ export default function TodayPage() {
     [sessions],
   )
 
-  const recommendedPlan = useMemo<WorkoutPlan | null>(() => {
-    if (plans.length === 0) {
-      return null
-    }
-    const lastPlanId = orderedSessions.length > 0 ? orderedSessions[0].planId : null
-    const lastIndex = lastPlanId ? plans.findIndex((plan) => plan.id === lastPlanId) : -1
-    if (lastIndex >= 0) {
-      return plans[(lastIndex + 1) % plans.length]
-    }
-    return plans[0]
-  }, [plans, orderedSessions])
+  const todayPlan = useMemo(
+    () => getPlanForWeekday(plans, todayWeekday),
+    [plans, todayWeekday],
+  )
 
-  const cadence = useMemo(() => getWeeklyCadence(sessions), [sessions])
+  const nextScheduled = useMemo(
+    () => getNextScheduledDay(plans, todayWeekday),
+    [plans, todayWeekday],
+  )
+
+  const hasAnyWeekdaySchedule = useMemo(
+    () => plans.some((plan) => Array.isArray(plan.weekdays) && plan.weekdays.length > 0),
+    [plans],
+  )
+
+  const cadence = useMemo(() => getWeeklyCadence(sessions, plans), [sessions, plans])
   const weekCount = cadence.filter((day) => day.session !== null).length
 
   let doneSets = 0
@@ -134,21 +146,14 @@ export default function TodayPage() {
     Taro.navigateTo({ url: '/pages/session/index' })
   }
 
-  const handleStartRecommended = () => {
-    if (!recommendedPlan) {
-      return
-    }
-    startWorkout(recommendedPlan.id)
+  const handleStartPlan = (planId?: string) => {
+    setSwapOpen(false)
+    startWorkout(planId)
     Taro.navigateTo({ url: '/pages/session/index' })
   }
 
-  const handleCreatePlan = () => {
-    Taro.navigateTo({ url: '/pages/plan-editor/index' })
-  }
-
-  const handleStartFree = () => {
-    startWorkout()
-    Taro.navigateTo({ url: '/pages/session/index' })
+  const handleOpenTrain = () => {
+    Taro.switchTab({ url: '/pages/train/index' })
   }
 
   const handleSelectSession = (id: string) => {
@@ -163,10 +168,6 @@ export default function TodayPage() {
     Taro.navigateTo({ url: '/pages/goal/index' })
   }
 
-  const handleOpenTrain = () => {
-    Taro.switchTab({ url: '/pages/train/index' })
-  }
-
   if (needsSetup) {
     return (
       <View className="page-container today-page">
@@ -175,10 +176,10 @@ export default function TodayPage() {
           <View className="today-focus">
             <Text className="today-focus__title">建立你的个人训练与体态档案</Text>
             <Text className="today-focus__meta">
-              微信登录后录入身高体重、阶段目标与训练计划，开始记录每一次真实进步。
+              微信登录后录入身体数据、阶段目标与一周部位分化课表，即可开始记录。
             </Text>
             <Button className="btn-primary today-focus__cta" onClick={handleOpenOnboarding}>
-              {auth.isLoggedIn ? '继续完成档案与计划设置' : '微信登录并开始设置'}
+              {auth.isLoggedIn ? '继续完成档案与课表设置' : '微信登录并开始设置'}
             </Button>
           </View>
         </View>
@@ -195,8 +196,8 @@ export default function TodayPage() {
               <Text className="today-setup__desc">记录初始体重、体脂围度与每周训练频次</Text>
             </View>
             <View className="today-setup__row">
-              <Text className="today-setup__title">创建专属训练计划</Text>
-              <Text className="today-setup__desc">从动作库挑选或自定义动作，设定组数与重量</Text>
+              <Text className="today-setup__title">配置一周部位分化课表</Text>
+              <Text className="today-setup__desc">按周一至周日安排不同训练部位与休息日</Text>
             </View>
           </View>
         </View>
@@ -218,30 +219,58 @@ export default function TodayPage() {
                 继续当前训练
               </Button>
             </>
-          ) : recommendedPlan ? (
+          ) : plans.length === 0 ? (
             <>
-              <Text className="today-focus__title">{recommendedPlan.name}</Text>
+              <Text className="today-focus__title">配置你的一周训练课表</Text>
               <Text className="today-focus__meta">
-                {`预计 ${recommendedPlan.estimatedMinutes} 分钟 · ${recommendedPlan.exercises.length} 个动作${
-                  recommendedPlan.focus.length > 0 ? ` · ${recommendedPlan.focus.join('、')}` : ''
+                为周一至周日分配不同的训练部位与休息日，每天打开自动匹配当日课表。
+              </Text>
+              <Button className="btn-primary today-focus__cta" onClick={handleOpenTrain}>
+                配置一周课表
+              </Button>
+              <View className="today-focus__alt" onClick={() => handleStartPlan()}>
+                <Text className="text-action">先自由开始一次训练</Text>
+              </View>
+            </>
+          ) : todayPlan ? (
+            <>
+              <Text className="today-focus__title">{todayPlan.name}</Text>
+              <Text className="today-focus__meta">
+                {`${todayWeekdayLabel}课表 · ${todayPlan.exercises.length} 个动作 · 预计 ${todayPlan.estimatedMinutes} 分钟${
+                  todayPlan.focus.length > 0 ? ` · ${todayPlan.focus.join('、')}` : ''
                 }`}
               </Text>
-              <Button className="btn-primary today-focus__cta" onClick={handleStartRecommended}>
+              <Button
+                className="btn-primary today-focus__cta"
+                onClick={() => handleStartPlan(todayPlan.id)}
+              >
                 开始今日训练
+              </Button>
+              <View className="today-focus__alt" onClick={() => setSwapOpen(true)}>
+                <Text className="text-action">今日换练其他部位</Text>
+              </View>
+            </>
+          ) : hasAnyWeekdaySchedule ? (
+            <>
+              <Text className="today-focus__title">{`${todayWeekdayLabel}为休息恢复日`}</Text>
+              <Text className="today-focus__meta">
+                {nextScheduled
+                  ? `下一训练日：${getWeekdayLabel(nextScheduled.weekday)} · ${nextScheduled.plan.name}`
+                  : '充分恢复有助于力量增长，也可随时临时加练。'}
+              </Text>
+              <Button className="btn-primary today-focus__cta" onClick={() => setSwapOpen(true)}>
+                临时加练：选择今日部位
               </Button>
             </>
           ) : (
             <>
-              <Text className="today-focus__title">创建你的第一个训练计划</Text>
+              <Text className="today-focus__title">选择今日训练部位</Text>
               <Text className="today-focus__meta">
-                设定常用动作与目标组数，每次训练一键开练并追踪容量变化。
+                {`当前已有 ${plans.length} 个部位计划，可点下方直接开练或在训练页绑定每周课表。`}
               </Text>
-              <Button className="btn-primary today-focus__cta" onClick={handleCreatePlan}>
-                新建训练计划
+              <Button className="btn-primary today-focus__cta" onClick={() => setSwapOpen(true)}>
+                选择部位开始训练
               </Button>
-              <View className="today-focus__alt" onClick={handleStartFree}>
-                <Text className="text-action">先自由开始一次训练</Text>
-              </View>
             </>
           )}
         </View>
@@ -252,7 +281,11 @@ export default function TodayPage() {
           <Text className="today-heading">本周训练节律</Text>
           <Text className="today-head-meta tabular-nums">{`已完成 ${weekCount} / ${goal.weeklySessions} 次`}</Text>
         </View>
-        <CadenceStrip days={cadence} onSelectSession={handleSelectSession} />
+        <CadenceStrip
+          days={cadence}
+          onSelectSession={handleSelectSession}
+          onSelectDay={handleOpenTrain}
+        />
       </View>
 
       <View className="today-snapshot">
@@ -344,6 +377,41 @@ export default function TodayPage() {
           <Text className="today-empty">完成首次训练后，这里会汇总你的训练容量与时长。</Text>
         )}
       </View>
+
+      {swapOpen ? (
+        <View className="today-sheet-mask" onClick={() => setSwapOpen(false)}>
+          <View className="today-sheet" onClick={(event) => event.stopPropagation()}>
+            <View className="today-sheet__head hairline-bottom">
+              <Text className="today-sheet__title">选择今日训练部位</Text>
+              <View onClick={() => setSwapOpen(false)}>
+                <Text className="text-action">关闭</Text>
+              </View>
+            </View>
+            {plans.map((plan) => (
+              <View
+                key={plan.id}
+                className="today-sheet__row hairline-bottom"
+                onClick={() => handleStartPlan(plan.id)}
+              >
+                <View className="today-sheet__main">
+                  <Text className="today-sheet__name">{plan.name}</Text>
+                  <Text className="today-sheet__sub">
+                    {`${formatWeekdays(plan.weekdays)} · ${plan.exercises.length} 个动作 · 预计 ${plan.estimatedMinutes} 分钟`}
+                  </Text>
+                </View>
+                <Text className="text-action">开始</Text>
+              </View>
+            ))}
+            <View className="today-sheet__row" onClick={() => handleStartPlan()}>
+              <View className="today-sheet__main">
+                <Text className="today-sheet__name">自由训练</Text>
+                <Text className="today-sheet__sub">空白开练，现场自由挑选任意动作</Text>
+              </View>
+              <Text className="text-action">开始</Text>
+            </View>
+          </View>
+        </View>
+      ) : null}
     </View>
   )
 }

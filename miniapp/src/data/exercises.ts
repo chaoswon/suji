@@ -1,4 +1,4 @@
-import type { AppPreferences, Exercise } from '../types/domain'
+import type { AppPreferences, Exercise, SplitBlueprint } from '../types/domain'
 
 export const DEFAULT_EXERCISES: Exercise[] = [
   {
@@ -135,3 +135,152 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   autoStartRest: true,
   vibrateOnComplete: true,
 }
+
+export const SPLIT_BLUEPRINTS: SplitBlueprint[] = [
+  {
+    id: 'ppl-3',
+    name: '推拉腿三分化',
+    summary: '周一推日 · 周三拉日 · 周五腿部与核心，其余休息恢复',
+    daysPerWeek: 3,
+    plans: [
+      {
+        name: '推日（胸肩三头）',
+        subtitle: '上肢推举与前侧链',
+        estimatedMinutes: 50,
+        weekdays: [1],
+        exercises: [
+          { exerciseId: 'ex-bench-barbell', targetSets: 4, targetReps: '8', defaultWeightKg: 0 },
+          { exerciseId: 'ex-incline-db-press', targetSets: 4, targetReps: '10', defaultWeightKg: 0 },
+          { exerciseId: 'ex-seated-ohp', targetSets: 3, targetReps: '10', defaultWeightKg: 0 },
+          { exerciseId: 'ex-lateral-raise', targetSets: 3, targetReps: '12-15', defaultWeightKg: 0 },
+          { exerciseId: 'ex-tricep-pushdown', targetSets: 3, targetReps: '12', defaultWeightKg: 0 },
+        ],
+      },
+      {
+        name: '拉日（背与二头）',
+        subtitle: '背部宽度厚度与后链拉举',
+        estimatedMinutes: 50,
+        weekdays: [3],
+        exercises: [
+          { exerciseId: 'ex-lat-pulldown', targetSets: 4, targetReps: '10', defaultWeightKg: 0 },
+          { exerciseId: 'ex-barbell-row', targetSets: 4, targetReps: '8-10', defaultWeightKg: 0 },
+          { exerciseId: 'ex-seated-row', targetSets: 3, targetReps: '12', defaultWeightKg: 0 },
+          { exerciseId: 'ex-face-pull', targetSets: 3, targetReps: '15', defaultWeightKg: 0 },
+          { exerciseId: 'ex-barbell-curl', targetSets: 3, targetReps: '10-12', defaultWeightKg: 0 },
+        ],
+      },
+      {
+        name: '腿部与核心',
+        subtitle: '下肢复合力量与躯干稳定',
+        estimatedMinutes: 55,
+        weekdays: [5],
+        exercises: [
+          { exerciseId: 'ex-back-squat', targetSets: 4, targetReps: '8', defaultWeightKg: 0 },
+          { exerciseId: 'ex-romanian-deadlift', targetSets: 4, targetReps: '10', defaultWeightKg: 0 },
+          { exerciseId: 'ex-leg-press', targetSets: 3, targetReps: '12', defaultWeightKg: 0 },
+          { exerciseId: 'ex-hanging-leg-raise', targetSets: 3, targetReps: '12', defaultWeightKg: 0 },
+          { exerciseId: 'ex-plank', targetSets: 3, targetReps: '60秒', defaultWeightKg: 0 },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'upper-lower-4',
+    name: '上下肢四分化',
+    summary: '周一/周四上肢 · 周二/周五下肢与核心，兼顾频次与恢复',
+    daysPerWeek: 4,
+    plans: [
+      {
+        name: '上肢力量',
+        subtitle: '胸背拮抗推拉与肩部',
+        estimatedMinutes: 55,
+        weekdays: [1, 4],
+        exercises: [
+          { exerciseId: 'ex-bench-barbell', targetSets: 4, targetReps: '8', defaultWeightKg: 0 },
+          { exerciseId: 'ex-lat-pulldown', targetSets: 4, targetReps: '10', defaultWeightKg: 0 },
+          { exerciseId: 'ex-seated-ohp', targetSets: 3, targetReps: '10', defaultWeightKg: 0 },
+          { exerciseId: 'ex-seated-row', targetSets: 3, targetReps: '10-12', defaultWeightKg: 0 },
+          { exerciseId: 'ex-lateral-raise', targetSets: 3, targetReps: '15', defaultWeightKg: 0 },
+        ],
+      },
+      {
+        name: '下肢与核心',
+        subtitle: '深蹲硬拉主项与腹部控制',
+        estimatedMinutes: 55,
+        weekdays: [2, 5],
+        exercises: [
+          { exerciseId: 'ex-back-squat', targetSets: 4, targetReps: '8', defaultWeightKg: 0 },
+          { exerciseId: 'ex-romanian-deadlift', targetSets: 4, targetReps: '10', defaultWeightKg: 0 },
+          { exerciseId: 'ex-walking-lunge', targetSets: 3, targetReps: '12', defaultWeightKg: 0 },
+          { exerciseId: 'ex-cable-crunch', targetSets: 3, targetReps: '15', defaultWeightKg: 0 },
+          { exerciseId: 'ex-plank', targetSets: 3, targetReps: '60秒', defaultWeightKg: 0 },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'bro-5',
+    name: '五分化部位强化',
+    summary: '周一胸 · 周二背 · 周三腿 · 周五肩 · 周六手臂核心',
+    daysPerWeek: 5,
+    plans: [
+      {
+        name: '胸部强化',
+        subtitle: '平板与上斜多角度推夹',
+        estimatedMinutes: 45,
+        weekdays: [1],
+        exercises: [
+          { exerciseId: 'ex-bench-barbell', targetSets: 4, targetReps: '8', defaultWeightKg: 0 },
+          { exerciseId: 'ex-incline-db-press', targetSets: 4, targetReps: '10', defaultWeightKg: 0 },
+          { exerciseId: 'ex-cable-fly', targetSets: 4, targetReps: '12-15', defaultWeightKg: 0 },
+        ],
+      },
+      {
+        name: '背部厚度',
+        subtitle: '垂直下拉与水平划船',
+        estimatedMinutes: 45,
+        weekdays: [2],
+        exercises: [
+          { exerciseId: 'ex-lat-pulldown', targetSets: 4, targetReps: '10', defaultWeightKg: 0 },
+          { exerciseId: 'ex-barbell-row', targetSets: 4, targetReps: '8-10', defaultWeightKg: 0 },
+          { exerciseId: 'ex-seated-row', targetSets: 4, targetReps: '12', defaultWeightKg: 0 },
+        ],
+      },
+      {
+        name: '下肢力量',
+        subtitle: '股四头肌与臀腿后链',
+        estimatedMinutes: 55,
+        weekdays: [3],
+        exercises: [
+          { exerciseId: 'ex-back-squat', targetSets: 4, targetReps: '8', defaultWeightKg: 0 },
+          { exerciseId: 'ex-romanian-deadlift', targetSets: 4, targetReps: '10', defaultWeightKg: 0 },
+          { exerciseId: 'ex-leg-press', targetSets: 3, targetReps: '12', defaultWeightKg: 0 },
+          { exerciseId: 'ex-walking-lunge', targetSets: 3, targetReps: '12', defaultWeightKg: 0 },
+        ],
+      },
+      {
+        name: '肩部塑形',
+        subtitle: '前中后束立体构建',
+        estimatedMinutes: 40,
+        weekdays: [5],
+        exercises: [
+          { exerciseId: 'ex-seated-ohp', targetSets: 4, targetReps: '10', defaultWeightKg: 0 },
+          { exerciseId: 'ex-lateral-raise', targetSets: 4, targetReps: '15', defaultWeightKg: 0 },
+          { exerciseId: 'ex-face-pull', targetSets: 4, targetReps: '15', defaultWeightKg: 0 },
+        ],
+      },
+      {
+        name: '手臂与核心',
+        subtitle: '二三头孤立与核心稳定',
+        estimatedMinutes: 45,
+        weekdays: [6],
+        exercises: [
+          { exerciseId: 'ex-barbell-curl', targetSets: 4, targetReps: '10-12', defaultWeightKg: 0 },
+          { exerciseId: 'ex-tricep-pushdown', targetSets: 4, targetReps: '12', defaultWeightKg: 0 },
+          { exerciseId: 'ex-hanging-leg-raise', targetSets: 3, targetReps: '12', defaultWeightKg: 0 },
+          { exerciseId: 'ex-cable-crunch', targetSets: 3, targetReps: '15', defaultWeightKg: 0 },
+        ],
+      },
+    ],
+  },
+]

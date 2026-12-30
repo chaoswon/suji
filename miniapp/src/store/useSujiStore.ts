@@ -12,11 +12,12 @@ import type {
   SessionExercise,
   StageGoal,
   UserProfile,
+  Weekday,
   WorkoutPlan,
   WorkoutSession,
   WorkoutSet,
 } from '../types/domain'
-import { DEFAULT_EXERCISES, DEFAULT_PREFERENCES } from '../data/exercises'
+import { DEFAULT_EXERCISES, DEFAULT_PREFERENCES, SPLIT_BLUEPRINTS } from '../data/exercises'
 import {
   displayNumberToKg,
   getExercisePrMap,
@@ -74,6 +75,7 @@ export interface SavePlanInput {
   name: string
   subtitle?: string
   estimatedMinutes: number
+  weekdays?: Weekday[]
   exercises: PlanExerciseTemplate[]
 }
 
@@ -92,6 +94,8 @@ export interface SujiState extends PersistedSlice {
   completeOnboarding: () => void
   savePlan: (input: SavePlanInput) => WorkoutPlan
   deletePlan: (planId: string) => void
+  applySplitBlueprint: (blueprintId: string) => WorkoutPlan[]
+  assignPlanToWeekday: (weekday: Weekday, planId: string | null) => void
   addCustomExercise: (input: CustomExerciseInput) => Exercise
   startWorkout: (planId?: string) => void
   startWorkoutFromSession: (sessionId: string) => void
@@ -273,7 +277,10 @@ export const useSujiStore = create<SujiState>()((set, get) => ({
         goal: { ...DEFAULT_GOAL, ...stored.goal },
         preferences: { ...DEFAULT_PREFERENCES, ...stored.preferences },
         exercises: mergeExercises(stored.exercises),
-        plans: stored.plans,
+        plans: stored.plans.map((plan) => ({
+          ...plan,
+          weekdays: Array.isArray(plan.weekdays) ? plan.weekdays : [],
+        })),
         sessions: stored.sessions,
         bodyRecords: stored.bodyRecords,
         activeWorkout: stored.activeWorkout ?? null,
@@ -339,6 +346,17 @@ export const useSujiStore = create<SujiState>()((set, get) => ({
     })
     const exercises = input.exercises.map((item) => ({ ...item }))
     const existing = input.id ? state.plans.find((item) => item.id === input.id) : undefined
+    const targetWeekdays: Weekday[] = Array.from(
+      new Set(
+        input.weekdays !== undefined
+          ? input.weekdays
+          : existing && Array.isArray(existing.weekdays)
+          ? existing.weekdays
+          : [],
+      ),
+    ).sort((a, b) => a - b)
+    const claimed = new Set(targetWeekdays)
+
     if (existing) {
       const updated: WorkoutPlan = {
         ...existing,
@@ -346,10 +364,19 @@ export const useSujiStore = create<SujiState>()((set, get) => ({
         subtitle: input.subtitle !== undefined ? input.subtitle : existing.subtitle,
         focus,
         estimatedMinutes: input.estimatedMinutes,
+        weekdays: targetWeekdays,
         exercises,
       }
       set({
-        plans: state.plans.map((item) => (item.id === existing.id ? updated : item)),
+        plans: state.plans.map((item) => {
+          if (item.id === existing.id) {
+            return updated
+          }
+          return {
+            ...item,
+            weekdays: (item.weekdays || []).filter((day) => !claimed.has(day)),
+          }
+        }),
       })
       savePersisted(get())
       return updated
@@ -360,9 +387,14 @@ export const useSujiStore = create<SujiState>()((set, get) => ({
       subtitle: input.subtitle ?? '',
       focus,
       estimatedMinutes: input.estimatedMinutes,
+      weekdays: targetWeekdays,
       exercises,
     }
-    set({ plans: [...state.plans, created] })
+    const cleanedExisting = state.plans.map((item) => ({
+      ...item,
+      weekdays: (item.weekdays || []).filter((day) => !claimed.has(day)),
+    }))
+    set({ plans: [...cleanedExisting, created] })
     savePersisted(get())
     return created
   },
@@ -370,6 +402,60 @@ export const useSujiStore = create<SujiState>()((set, get) => ({
   deletePlan: (planId: string) => {
     const state = get()
     set({ plans: state.plans.filter((item) => item.id !== planId) })
+    savePersisted(get())
+  },
+
+  applySplitBlueprint: (blueprintId: string): WorkoutPlan[] => {
+    const state = get()
+    const blueprint = SPLIT_BLUEPRINTS.find((item) => item.id === blueprintId)
+    if (!blueprint) {
+      return state.plans
+    }
+    const createdPlans: WorkoutPlan[] = blueprint.plans.map((day, index) => {
+      const focus: MuscleGroup[] = []
+      day.exercises.forEach((tpl) => {
+        const ex = state.exercises.find((item) => item.id === tpl.exerciseId)
+        if (ex && !focus.includes(ex.muscleGroup)) {
+          focus.push(ex.muscleGroup)
+        }
+      })
+      return {
+        id: `${generateId('plan')}-${index + 1}`,
+        name: day.name,
+        subtitle: day.subtitle,
+        focus,
+        estimatedMinutes: day.estimatedMinutes,
+        weekdays: [...day.weekdays].sort((a, b) => a - b),
+        exercises: day.exercises.map((tpl) => ({ ...tpl })),
+      }
+    })
+    set({
+      plans: createdPlans,
+      goal: {
+        ...state.goal,
+        weeklySessions: blueprint.daysPerWeek,
+      },
+    })
+    savePersisted(get())
+    return createdPlans
+  },
+
+  assignPlanToWeekday: (weekday: Weekday, planId: string | null) => {
+    const state = get()
+    const nextPlans = state.plans.map((plan) => {
+      const withoutDay = (plan.weekdays || []).filter((day) => day !== weekday)
+      if (planId && plan.id === planId) {
+        return {
+          ...plan,
+          weekdays: [...withoutDay, weekday].sort((a, b) => a - b),
+        }
+      }
+      return {
+        ...plan,
+        weekdays: withoutDay,
+      }
+    })
+    set({ plans: nextPlans })
     savePersisted(get())
   },
 

@@ -71,3 +71,21 @@
     transition: none;
   }
 }
+
+.cadence__focus {
+  margin-top: 8px;
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+  line-height: 1.2;
+}
+
+.cadence__focus.is-scheduled {
+  color: var(--ink-secondary);
+  font-weight: 500;
+}
+
+.cadence__focus.is-today {
+  color: var(--accent);
+  font-weight: 600;
+}

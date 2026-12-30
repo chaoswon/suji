@@ -366,3 +366,138 @@
   justify-content: flex-end;
   padding: 4px 0;
 }
+
+.train-week-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 20px 10px;
+}
+
+.train-week-grid {
+  display: flex;
+  background-color: var(--bg-surface);
+}
+
+.train-week-cell {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 0;
+  border-right: 1px solid var(--border-hairline);
+  transition: background-color 160ms var(--ease-out);
+}
+
+.train-week-cell.is-last {
+  border-right: none;
+}
+
+.train-week-cell.is-selected {
+  background-color: var(--accent-tint);
+}
+
+.train-week-cell__day {
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+  line-height: 1.2;
+}
+
+.train-week-cell__day.is-today {
+  color: var(--ink-primary);
+  font-weight: 700;
+}
+
+.train-week-cell__tag {
+  margin-top: 6px;
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+  line-height: 1.2;
+}
+
+.train-week-cell__tag.has-plan {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.train-week-cell__tag.is-selected {
+  color: var(--accent);
+}
+
+.train-day-detail {
+  background-color: var(--bg-surface);
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+}
+
+.train-day-detail__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.train-day-detail__main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.train-day-detail__ops {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-top: 14px;
+}
+
+.train-plan-head--spaced {
+  padding-top: 24px;
+}
+
+.train-sheet-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 200;
+  background-color: rgba(17, 21, 24, 0.42);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.train-sheet {
+  background-color: var(--bg-surface);
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+
+.train-sheet__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+}
+
+.train-sheet__title {
+  font-size: var(--text-heading);
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.train-sheet__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+}
+
+.train-sheet__main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  margin-right: 12px;
+}

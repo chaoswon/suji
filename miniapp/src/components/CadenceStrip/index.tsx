@@ -1,13 +1,21 @@
 import { Text, View } from '@tarojs/components'
 import type { WeeklyCadenceDay } from '../../utils/format'
+import { getPlanShortTag } from '../../utils/format'
 import './index.css'
 
 export interface CadenceStripProps {
   days: WeeklyCadenceDay[]
   onSelectSession?: (sessionId: string) => void
+  onSelectDay?: (day: WeeklyCadenceDay) => void
 }
 
-export default function CadenceStrip({ days, onSelectSession }: CadenceStripProps) {
+export default function CadenceStrip({
+  days,
+  onSelectSession,
+  onSelectDay,
+}: CadenceStripProps) {
+  const hasAnySchedule = days.some((day) => day.scheduledPlan !== null)
+
   return (
     <View className="cadence">
       {days.map((day, index) => {
@@ -21,10 +29,15 @@ export default function CadenceStrip({ days, onSelectSession }: CadenceStripProp
         ]
           .filter(Boolean)
           .join(' ')
+        const focusTag = hasAnySchedule ? getPlanShortTag(day.scheduledPlan) : ''
 
         const handleTap = () => {
           if (day.session && onSelectSession) {
             onSelectSession(day.session.id)
+            return
+          }
+          if (onSelectDay) {
+            onSelectDay(day)
           }
         }
 
@@ -39,6 +52,15 @@ export default function CadenceStrip({ days, onSelectSession }: CadenceStripProp
               {day.dayNum}
             </Text>
             <View className={barClass} />
+            {hasAnySchedule ? (
+              <Text
+                className={`cadence__focus${
+                  day.scheduledPlan ? ' is-scheduled' : ''
+                }${day.isToday ? ' is-today' : ''}`}
+              >
+                {focusTag}
+              </Text>
+            ) : null}
           </View>
         )
       })}

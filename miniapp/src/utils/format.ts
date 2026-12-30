@@ -1,8 +1,74 @@
-import type { GoalPhase, WeightUnit, WorkoutSession } from '../types/domain'
+import type { GoalPhase, Weekday, WeightUnit, WorkoutPlan, WorkoutSession } from '../types/domain'
 
 const WEEKDAY_LABELS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 const WEEKDAY_SINGLE = ['一', '二', '三', '四', '五', '六', '日']
+export const ALL_WEEKDAYS: Weekday[] = [1, 2, 3, 4, 5, 6, 7]
 const LB_PER_KG = 2.2046226218
+
+export function getWeekdayShort(day: Weekday): string {
+  return WEEKDAY_SINGLE[day - 1]
+}
+
+export function getWeekdayLabel(day: Weekday): string {
+  return `周${WEEKDAY_SINGLE[day - 1]}`
+}
+
+export function getTodayWeekday(date: Date = new Date()): Weekday {
+  const jsDay = date.getDay()
+  return (jsDay === 0 ? 7 : jsDay) as Weekday
+}
+
+export function formatWeekdays(weekdays: Weekday[]): string {
+  if (!weekdays || weekdays.length === 0) {
+    return '灵活安排'
+  }
+  const sorted = [...weekdays].sort((a, b) => a - b)
+  return `每${sorted.map((d) => getWeekdayLabel(d)).join('、')}`
+}
+
+export function getPlanForWeekday(plans: WorkoutPlan[], weekday: Weekday): WorkoutPlan | null {
+  return plans.find((plan) => Array.isArray(plan.weekdays) && plan.weekdays.includes(weekday)) || null
+}
+
+export function getPlanShortTag(plan: WorkoutPlan | null): string {
+  if (!plan) {
+    return '休'
+  }
+  if (plan.focus.length === 1) {
+    return plan.focus[0]
+  }
+  const trimmed = plan.name.trim()
+  if (trimmed.startsWith('推')) {
+    return '推'
+  }
+  if (trimmed.startsWith('拉')) {
+    return '拉'
+  }
+  if (trimmed.startsWith('上肢')) {
+    return '上肢'
+  }
+  if (trimmed.startsWith('下肢')) {
+    return '下肢'
+  }
+  if (plan.focus.length > 0) {
+    return plan.focus[0]
+  }
+  return trimmed.slice(0, 2) || '练'
+}
+
+export function getNextScheduledDay(
+  plans: WorkoutPlan[],
+  fromWeekday: Weekday,
+): { weekday: Weekday; plan: WorkoutPlan } | null {
+  for (let offset = 1; offset <= 7; offset += 1) {
+    const nextDay = (((fromWeekday - 1 + offset) % 7) + 1) as Weekday
+    const matched = getPlanForWeekday(plans, nextDay)
+    if (matched) {
+      return { weekday: nextDay, plan: matched }
+    }
+  }
+  return null
+}
 
 function pad2(value: number): string {
   return value < 10 ? `0${value}` : String(value)
@@ -161,14 +227,19 @@ export function getLastExerciseBenchmark(
 
 export interface WeeklyCadenceDay {
   dateKey: string
+  weekday: Weekday
   weekdayLabel: string
   dayNum: number
   isToday: boolean
   isFuture: boolean
   session: WorkoutSession | null
+  scheduledPlan: WorkoutPlan | null
 }
 
-export function getWeeklyCadence(sessions: WorkoutSession[]): WeeklyCadenceDay[] {
+export function getWeeklyCadence(
+  sessions: WorkoutSession[],
+  plans: WorkoutPlan[] = [],
+): WeeklyCadenceDay[] {
   const today = new Date()
   today.setHours(12, 0, 0, 0)
   const todayKey = toDateKey(today)
@@ -181,14 +252,18 @@ export function getWeeklyCadence(sessions: WorkoutSession[]): WeeklyCadenceDay[]
     const date = new Date(monday)
     date.setDate(monday.getDate() + index)
     const dateKey = toDateKey(date)
+    const weekday = (index + 1) as Weekday
     const matched = sessions.find((session) => session.dateKey === dateKey) || null
+    const scheduledPlan = getPlanForWeekday(plans, weekday)
     result.push({
       dateKey,
+      weekday,
       weekdayLabel: WEEKDAY_SINGLE[index],
       dayNum: date.getDate(),
       isToday: dateKey === todayKey,
       isFuture: dateKey > todayKey,
       session: matched,
+      scheduledPlan,
     })
   }
   return result

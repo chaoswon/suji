@@ -4,14 +4,22 @@ import Taro from '@tarojs/taro'
 import SegmentedControl from '@/components/SegmentedControl/index'
 import type { SegmentedOption } from '@/components/SegmentedControl/index'
 import TopBar from '@/components/TopBar/index'
+import { SPLIT_BLUEPRINTS } from '@/data/exercises'
 import { useSujiStore } from '@/store/useSujiStore'
-import type { MuscleGroup } from '@/types/domain'
+import type { MuscleGroup, Weekday } from '@/types/domain'
 import {
+  ALL_WEEKDAYS,
   formatDuration,
   formatShortMonthDay,
   formatVolume,
+  formatWeekdays,
   formatWeight,
   getExercisePrMap,
+  getPlanForWeekday,
+  getPlanShortTag,
+  getTodayWeekday,
+  getWeekdayLabel,
+  getWeekdayShort,
 } from '@/utils/format'
 import './index.css'
 
@@ -19,7 +27,7 @@ type TrainTab = 'plans' | 'history' | 'exercises'
 type ExerciseFilter = '全部' | MuscleGroup
 
 const TRAIN_TABS: Array<{ label: string; value: TrainTab }> = [
-  { label: '训练计划', value: 'plans' },
+  { label: '一周课表', value: 'plans' },
   { label: '历史记录', value: 'history' },
   { label: '动作库', value: 'exercises' },
 ]
@@ -36,6 +44,9 @@ const CUSTOM_MUSCLE_OPTIONS: Array<SegmentedOption<MuscleGroup>> = [
 
 export default function TrainPage() {
   const [tab, setTab] = useState<TrainTab>('plans')
+  const [selectedDay, setSelectedDay] = useState<Weekday>(() => getTodayWeekday())
+  const [assignSheetDay, setAssignSheetDay] = useState<Weekday | null>(null)
+  const [blueprintSheetOpen, setBlueprintSheetOpen] = useState(false)
   const [filter, setFilter] = useState<ExerciseFilter>('全部')
   const [query, setQuery] = useState('')
   const [customOpen, setCustomOpen] = useState(false)
@@ -49,9 +60,12 @@ export default function TrainPage() {
   const exercises = useSujiStore((state) => state.exercises)
   const preferences = useSujiStore((state) => state.preferences)
   const startWorkout = useSujiStore((state) => state.startWorkout)
+  const applySplitBlueprint = useSujiStore((state) => state.applySplitBlueprint)
+  const assignPlanToWeekday = useSujiStore((state) => state.assignPlanToWeekday)
   const addCustomExercise = useSujiStore((state) => state.addCustomExercise)
 
   const unit = preferences.weightUnit
+  const todayWeekday = getTodayWeekday()
 
   const exerciseNameMap = useMemo(() => {
     const map: Record<string, string> = {}
@@ -97,14 +111,48 @@ export default function TrainPage() {
     })
   }, [exercises, filter, query])
 
+  const selectedDayPlan = useMemo(
+    () => getPlanForWeekday(plans, selectedDay),
+    [plans, selectedDay],
+  )
+
   const handleStartPlan = (planId?: string) => {
     startWorkout(planId)
     Taro.navigateTo({ url: '/pages/session/index' })
   }
 
-  const handleOpenPlanEditor = (planId?: string) => {
-    const url = planId ? `/pages/plan-editor/index?id=${planId}` : '/pages/plan-editor/index'
-    Taro.navigateTo({ url })
+  const handleOpenPlanEditor = (planId?: string, weekday?: Weekday) => {
+    const params: string[] = []
+    if (planId) {
+      params.push(`id=${planId}`)
+    }
+    if (weekday) {
+      params.push(`weekday=${weekday}`)
+    }
+    const queryStr = params.length > 0 ? `?${params.join('&')}` : ''
+    Taro.navigateTo({ url: `/pages/plan-editor/index${queryStr}` })
+  }
+
+  const handleApplyBlueprint = (blueprintId: string, blueprintName: string) => {
+    const doApply = () => {
+      applySplitBlueprint(blueprintId)
+      setBlueprintSheetOpen(false)
+      Taro.showToast({ title: `已应用${blueprintName}`, icon: 'success' })
+    }
+    if (plans.length === 0) {
+      doApply()
+      return
+    }
+    Taro.showModal({
+      title: '切换分化课表',
+      content: `套用“${blueprintName}”将替换当前课表安排（历史训练记录保留），确定继续吗？`,
+      confirmText: '确认套用',
+      confirmColor: '#155EEF',
+    }).then((res) => {
+      if (res.confirm) {
+        doApply()
+      }
+    })
   }
 
   const handleResume = () => {
@@ -143,15 +191,27 @@ export default function TrainPage() {
 
       {plans.length === 0 ? (
         <View className="train-empty-panel">
-          <View className="train-empty-box hairline-top hairline-bottom">
-            <Text className="train-row-title">还没有训练计划</Text>
-            <Text className="train-row-sub">
-              创建你的专属分化计划，设定常用动作与目标组数，随时一键开始训练。
-            </Text>
+          <View className="train-plan-head">
+            <Text className="train-plan-head__title">快速选择一周分化结构</Text>
+          </View>
+          <View className="train-list">
+            {SPLIT_BLUEPRINTS.map((bp) => (
+              <View
+                key={bp.id}
+                className="train-plan-row"
+                onClick={() => handleApplyBlueprint(bp.id, bp.name)}
+              >
+                <View className="train-plan-row__main">
+                  <Text className="train-row-title">{`${bp.name} · 每周 ${bp.daysPerWeek} 练`}</Text>
+                  <Text className="train-row-sub">{bp.summary}</Text>
+                </View>
+                <Text className="text-action">套用</Text>
+              </View>
+            ))}
           </View>
           <View className="train-free">
-            <Button className="btn-primary" onClick={() => handleOpenPlanEditor()}>
-              新建训练计划
+            <Button className="btn-primary" onClick={() => handleOpenPlanEditor(undefined, selectedDay)}>
+              从零新建训练日
             </Button>
             <View className="train-alt-link" onClick={() => handleStartPlan()}>
               <Text className="text-action">自由开始一次训练</Text>
@@ -160,12 +220,110 @@ export default function TrainPage() {
         </View>
       ) : (
         <>
-          <View className="train-plan-head">
-            <Text className="train-plan-head__title">我的训练计划</Text>
-            <View onClick={() => handleOpenPlanEditor()}>
-              <Text className="text-action">+ 新建计划</Text>
+          <View className="train-week-head">
+            <Text className="train-plan-head__title">每周部位安排</Text>
+            <View onClick={() => setBlueprintSheetOpen(true)}>
+              <Text className="text-action">切换分化结构</Text>
             </View>
           </View>
+
+          <View className="train-week-grid hairline-top hairline-bottom">
+            {ALL_WEEKDAYS.map((day, index) => {
+              const plan = getPlanForWeekday(plans, day)
+              const active = selectedDay === day
+              const isToday = day === todayWeekday
+              return (
+                <View
+                  key={day}
+                  className={`train-week-cell${active ? ' is-selected' : ''}${
+                    index === ALL_WEEKDAYS.length - 1 ? ' is-last' : ''
+                  }`}
+                  onClick={() => setSelectedDay(day)}
+                >
+                  <Text className={`train-week-cell__day${isToday ? ' is-today' : ''}`}>
+                    {getWeekdayShort(day)}
+                  </Text>
+                  <Text
+                    className={`train-week-cell__tag${plan ? ' has-plan' : ''}${
+                      active ? ' is-selected' : ''
+                    }`}
+                  >
+                    {getPlanShortTag(plan)}
+                  </Text>
+                </View>
+              )
+            })}
+          </View>
+
+          <View className="train-day-detail hairline-bottom">
+            {selectedDayPlan ? (
+              <>
+                <View className="train-day-detail__top">
+                  <View className="train-day-detail__main">
+                    <Text className="train-row-title">
+                      {`${getWeekdayLabel(selectedDay)} · ${selectedDayPlan.name}`}
+                    </Text>
+                    <Text className="train-row-sub">
+                      {`预计 ${selectedDayPlan.estimatedMinutes} 分钟 · ${selectedDayPlan.exercises.length} 个动作${
+                        selectedDayPlan.focus.length > 0
+                          ? ` · ${selectedDayPlan.focus.join('、')}`
+                          : ''
+                      }`}
+                    </Text>
+                    <Text className="train-row-preview">
+                      {selectedDayPlan.exercises
+                        .map((tpl) => exerciseNameMap[tpl.exerciseId] || tpl.exerciseId)
+                        .join(' · ')}
+                    </Text>
+                  </View>
+                </View>
+                <View className="train-day-detail__ops">
+                  <Text
+                    className="text-action"
+                    onClick={() => handleStartPlan(selectedDayPlan.id)}
+                  >
+                    开始此训练日
+                  </Text>
+                  <Text
+                    className="train-plan-row__edit"
+                    onClick={() => handleOpenPlanEditor(selectedDayPlan.id)}
+                  >
+                    编辑动作
+                  </Text>
+                  <Text
+                    className="train-plan-row__edit"
+                    onClick={() => setAssignSheetDay(selectedDay)}
+                  >
+                    更换部位
+                  </Text>
+                </View>
+              </>
+            ) : (
+              <>
+                <Text className="train-row-title">{`${getWeekdayLabel(selectedDay)} · 休息恢复日`}</Text>
+                <Text className="train-row-sub">未分配固定部位，可保持恢复或安排训练日。</Text>
+                <View className="train-day-detail__ops">
+                  <Text className="text-action" onClick={() => setAssignSheetDay(selectedDay)}>
+                    安排已有部位
+                  </Text>
+                  <Text
+                    className="train-plan-row__edit"
+                    onClick={() => handleOpenPlanEditor(undefined, selectedDay)}
+                  >
+                    {`为${getWeekdayLabel(selectedDay)}新建训练日`}
+                  </Text>
+                </View>
+              </>
+            )}
+          </View>
+
+          <View className="train-plan-head train-plan-head--spaced">
+            <Text className="train-plan-head__title">全部部位训练日</Text>
+            <View onClick={() => handleOpenPlanEditor()}>
+              <Text className="text-action">+ 新建训练日</Text>
+            </View>
+          </View>
+
           <View className="train-list">
             {plans.map((plan) => {
               const preview = plan.exercises
@@ -178,7 +336,9 @@ export default function TrainPage() {
                     onClick={() => handleStartPlan(plan.id)}
                   >
                     <Text className="train-row-title">{plan.name}</Text>
-                    <Text className="train-row-sub">{`预计 ${plan.estimatedMinutes} 分钟 · ${plan.exercises.length} 个动作`}</Text>
+                    <Text className="train-row-sub">
+                      {`${formatWeekdays(plan.weekdays)} · 预计 ${plan.estimatedMinutes} 分钟 · ${plan.exercises.length} 个动作`}
+                    </Text>
                     {preview ? <Text className="train-row-preview">{preview}</Text> : null}
                   </View>
                   <View className="train-plan-row__ops">
@@ -199,6 +359,7 @@ export default function TrainPage() {
               )
             })}
           </View>
+
           <View className="train-free">
             <Button className="btn-primary" onClick={() => handleStartPlan()}>
               自由开始一次训练
@@ -350,6 +511,85 @@ export default function TrainPage() {
       {tab === 'plans' ? renderPlans() : null}
       {tab === 'history' ? renderHistory() : null}
       {tab === 'exercises' ? renderExercises() : null}
+
+      {assignSheetDay !== null ? (
+        <View className="train-sheet-mask" onClick={() => setAssignSheetDay(null)}>
+          <View className="train-sheet" onClick={(event) => event.stopPropagation()}>
+            <View className="train-sheet__head hairline-bottom">
+              <Text className="train-sheet__title">
+                {`为${getWeekdayLabel(assignSheetDay)}选择训练部位`}
+              </Text>
+              <View onClick={() => setAssignSheetDay(null)}>
+                <Text className="text-action">关闭</Text>
+              </View>
+            </View>
+            {plans.map((plan) => {
+              const assigned = plan.weekdays.includes(assignSheetDay)
+              return (
+                <View
+                  key={plan.id}
+                  className="train-sheet__row hairline-bottom"
+                  onClick={() => {
+                    assignPlanToWeekday(assignSheetDay, plan.id)
+                    setAssignSheetDay(null)
+                  }}
+                >
+                  <View className="train-sheet__main">
+                    <Text className="train-row-title">{plan.name}</Text>
+                    <Text className="train-row-sub">
+                      {`${plan.exercises.length} 个动作 · ${plan.focus.join('、') || '综合'}`}
+                    </Text>
+                  </View>
+                  <Text className={assigned ? 'train-pr-line' : 'text-action'}>
+                    {assigned ? '已安排' : '选择'}
+                  </Text>
+                </View>
+              )
+            })}
+            <View
+              className="train-sheet__row"
+              onClick={() => {
+                assignPlanToWeekday(assignSheetDay, null)
+                setAssignSheetDay(null)
+              }}
+            >
+              <View className="train-sheet__main">
+                <Text className="train-row-title">设为休息恢复日</Text>
+                <Text className="train-row-sub">取消该日固定训练安排</Text>
+              </View>
+              <Text className="train-plan-row__edit">设置</Text>
+            </View>
+          </View>
+        </View>
+      ) : null}
+
+      {blueprintSheetOpen ? (
+        <View className="train-sheet-mask" onClick={() => setBlueprintSheetOpen(false)}>
+          <View className="train-sheet" onClick={(event) => event.stopPropagation()}>
+            <View className="train-sheet__head hairline-bottom">
+              <Text className="train-sheet__title">选择分化课表结构</Text>
+              <View onClick={() => setBlueprintSheetOpen(false)}>
+                <Text className="text-action">关闭</Text>
+              </View>
+            </View>
+            {SPLIT_BLUEPRINTS.map((bp, idx) => (
+              <View
+                key={bp.id}
+                className={`train-sheet__row${
+                  idx < SPLIT_BLUEPRINTS.length - 1 ? ' hairline-bottom' : ''
+                }`}
+                onClick={() => handleApplyBlueprint(bp.id, bp.name)}
+              >
+                <View className="train-sheet__main">
+                  <Text className="train-row-title">{`${bp.name} · 每周 ${bp.daysPerWeek} 练`}</Text>
+                  <Text className="train-row-sub">{bp.summary}</Text>
+                </View>
+                <Text className="text-action">套用</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      ) : null}
     </View>
   )
 }

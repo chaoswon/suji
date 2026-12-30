@@ -6,6 +6,8 @@ export type GoalPhase = 'cut' | 'bulk' | 'maintain';
 
 export type MuscleGroup = '胸' | '背' | '腿' | '肩' | '核心' | '手臂';
 
+export type Weekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
 export type BodyMetricKey = 'weightKg' | 'bodyFatPct' | 'waistCm' | 'chestCm';
 
 export interface AuthSession {
@@ -55,7 +57,24 @@ export interface WorkoutPlan {
   subtitle: string;
   focus: MuscleGroup[];
   estimatedMinutes: number;
+  weekdays: Weekday[];
   exercises: PlanExerciseTemplate[];
+}
+
+export interface SplitBlueprintDay {
+  name: string;
+  subtitle: string;
+  estimatedMinutes: number;
+  weekdays: Weekday[];
+  exercises: PlanExerciseTemplate[];
+}
+
+export interface SplitBlueprint {
+  id: string;
+  name: string;
+  summary: string;
+  daysPerWeek: number;
+  plans: SplitBlueprintDay[];
 }
 
 export interface WorkoutSet {

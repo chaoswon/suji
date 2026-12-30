@@ -4,9 +4,17 @@ import Taro from '@tarojs/taro'
 import SegmentedControl from '@/components/SegmentedControl/index'
 import type { SegmentedOption } from '@/components/SegmentedControl/index'
 import TopBar from '@/components/TopBar/index'
+import { SPLIT_BLUEPRINTS } from '@/data/exercises'
 import { useSujiStore } from '@/store/useSujiStore'
-import type { GoalPhase, MuscleGroup, PlanExerciseTemplate } from '@/types/domain'
-import { displayNumberToKg, kgToDisplayNumber, toDateKey } from '@/utils/format'
+import type { GoalPhase, MuscleGroup, PlanExerciseTemplate, Weekday } from '@/types/domain'
+import {
+  ALL_WEEKDAYS,
+  displayNumberToKg,
+  getWeekdayLabel,
+  getWeekdayShort,
+  kgToDisplayNumber,
+  toDateKey,
+} from '@/utils/format'
 import './index.css'
 
 type StepNumber = 1 | 2 | 3
@@ -93,6 +101,7 @@ export default function OnboardingPage() {
   const updateGoal = useSujiStore((state) => state.updateGoal)
   const addBodyRecord = useSujiStore((state) => state.addBodyRecord)
   const savePlan = useSujiStore((state) => state.savePlan)
+  const applySplitBlueprint = useSujiStore((state) => state.applySplitBlueprint)
   const addCustomExercise = useSujiStore((state) => state.addCustomExercise)
   const completeOnboarding = useSujiStore((state) => state.completeOnboarding)
 
@@ -117,9 +126,11 @@ export default function OnboardingPage() {
   )
   const [weeklySessions, setWeeklySessions] = useState(String(goal.weeklySessions || 4))
 
-  // Step 3: First training plan
+  // Step 3: Weekly split schedule (blueprint or custom day)
+  const [splitChoice, setSplitChoice] = useState<string>('upper-lower-4')
   const [planName, setPlanName] = useState('')
   const [estimatedMinutes, setEstimatedMinutes] = useState('45')
+  const [customWeekdays, setCustomWeekdays] = useState<Weekday[]>([1])
   const [draftItems, setDraftItems] = useState<DraftPlanItem[]>([])
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pickerQuery, setPickerQuery] = useState('')
@@ -283,10 +294,27 @@ export default function OnboardingPage() {
     Taro.showToast({ title: '已添加自定义动作', icon: 'none' })
   }
 
+  const selectedBlueprint = useMemo(
+    () => SPLIT_BLUEPRINTS.find((bp) => bp.id === splitChoice) || null,
+    [splitChoice],
+  )
+
+  const handleToggleCustomWeekday = (day: Weekday) => {
+    setCustomWeekdays((prev) =>
+      prev.includes(day) ? prev.filter((item) => item !== day) : [...prev, day].sort((a, b) => a - b),
+    )
+  }
+
   const handleFinishWithPlan = () => {
+    if (selectedBlueprint) {
+      applySplitBlueprint(selectedBlueprint.id)
+      completeOnboarding()
+      Taro.switchTab({ url: '/pages/today/index' })
+      return
+    }
     const name = planName.trim()
     if (!name) {
-      Taro.showToast({ title: '请输入计划名称', icon: 'none' })
+      Taro.showToast({ title: '请输入训练日名称', icon: 'none' })
       return
     }
     if (draftItems.length === 0) {
@@ -309,6 +337,7 @@ export default function OnboardingPage() {
       name,
       subtitle: '',
       estimatedMinutes: Number(estimatedMinutes) || 45,
+      weekdays: customWeekdays,
       exercises: templates,
     })
     completeOnboarding()
@@ -339,8 +368,8 @@ export default function OnboardingPage() {
             </>
           ) : (
             <>
-              <Text className="onboard-intro__title">创建你的第一个训练计划</Text>
-              <Text className="onboard-intro__sub">挑选动作并设定目标组数，随时可继续新增或调整。</Text>
+              <Text className="onboard-intro__title">配置你的一周部位分化课表</Text>
+              <Text className="onboard-intro__sub">每天安排不同部位与休息日，进入后随时可自由调整每一天。</Text>
             </>
           )}
         </View>
@@ -510,110 +539,212 @@ export default function OnboardingPage() {
 
       {step === 3 ? (
         <View className="onboard-body">
+          <Text className="onboard-section-title">选择一周分化方式</Text>
           <View className="onboard-sheet hairline-top hairline-bottom">
-            <View className="onboard-row hairline-bottom">
-              <Text className="onboard-row__label">计划名称</Text>
-              <Input
-                className="onboard-input"
-                type="text"
-                maxlength={24}
-                value={planName}
-                placeholder="例如：下肢力量、上肢推日"
-                placeholderStyle="color: #8A939C"
-                onInput={(event) => setPlanName(event.detail.value)}
-              />
-            </View>
-            <View className="onboard-row">
-              <Text className="onboard-row__label">预计时长</Text>
-              <View className="onboard-control onboard-control--wide">
-                <SegmentedControl
-                  compact
-                  options={DURATION_OPTIONS}
-                  value={estimatedMinutes}
-                  onChange={setEstimatedMinutes}
-                />
-              </View>
-            </View>
-          </View>
-
-          <View className="onboard-list-head">
-            <Text className="onboard-list-head__title">训练动作</Text>
-            <View className="onboard-link-hit" onClick={() => setPickerOpen(true)}>
-              <Text className="text-action">+ 添加动作</Text>
-            </View>
-          </View>
-
-          <View className="onboard-sheet hairline-top hairline-bottom">
-            {draftItems.length === 0 ? (
-              <View className="onboard-empty" onClick={() => setPickerOpen(true)}>
-                <Text className="onboard-empty__text">点击“+ 添加动作”从动作库挑选或自定义动作</Text>
-              </View>
-            ) : (
-              draftItems.map((item, idx) => {
-                const info = exerciseMap[item.exerciseId]
-                return (
-                  <View
-                    key={item.exerciseId}
-                    className={`onboard-ex${idx < draftItems.length - 1 ? ' hairline-bottom' : ''}`}
-                  >
-                    <View className="onboard-ex__top">
-                      <View className="onboard-ex__title-wrap">
-                        <Text className="onboard-ex__name">{info ? info.name : item.exerciseId}</Text>
-                        {info ? <Text className="onboard-ex__muscle">{info.muscleGroup}</Text> : null}
-                      </View>
-                      <View onClick={() => handleToggleExercise(item.exerciseId)}>
-                        <Text className="onboard-ex__remove">移除</Text>
-                      </View>
-                    </View>
-                    <View className="onboard-ex__inputs">
-                      <View className="onboard-ex__field">
-                        <Text className="onboard-ex__field-label">组数</Text>
-                        <Input
-                          className="onboard-ex__field-input tabular-nums"
-                          type="number"
-                          value={item.targetSetsText}
-                          onInput={(event) =>
-                            handleUpdateDraft(item.exerciseId, { targetSetsText: event.detail.value })
-                          }
-                        />
-                      </View>
-                      <View className="onboard-ex__field">
-                        <Text className="onboard-ex__field-label">目标次数</Text>
-                        <Input
-                          className="onboard-ex__field-input tabular-nums"
-                          type="text"
-                          value={item.targetReps}
-                          onInput={(event) =>
-                            handleUpdateDraft(item.exerciseId, { targetReps: event.detail.value })
-                          }
-                        />
-                      </View>
-                      <View className="onboard-ex__field">
-                        <Text className="onboard-ex__field-label">{`参考重量 (${unit})`}</Text>
-                        <Input
-                          className="onboard-ex__field-input tabular-nums"
-                          type="digit"
-                          value={item.weightText}
-                          placeholder="0"
-                          placeholderStyle="color: #8A939C"
-                          onInput={(event) =>
-                            handleUpdateDraft(item.exerciseId, { weightText: event.detail.value })
-                          }
-                        />
-                      </View>
-                    </View>
+            {SPLIT_BLUEPRINTS.map((bp) => {
+              const active = splitChoice === bp.id
+              return (
+                <View
+                  key={bp.id}
+                  className={`onboard-split-row hairline-bottom${active ? ' is-active' : ''}`}
+                  onClick={() => setSplitChoice(bp.id)}
+                >
+                  <View className="onboard-split-row__main">
+                    <Text className="onboard-split-row__name">
+                      {`${bp.name} · 每周 ${bp.daysPerWeek} 练`}
+                    </Text>
+                    <Text className="onboard-split-row__sub">{bp.summary}</Text>
                   </View>
-                )
-              })
-            )}
+                  <Text className={`onboard-pick-row__state${active ? ' is-selected' : ''}`}>
+                    {active ? '已选' : '选择'}
+                  </Text>
+                </View>
+              )
+            })}
+            <View
+              className={`onboard-split-row${splitChoice === 'custom' ? ' is-active' : ''}`}
+              onClick={() => setSplitChoice('custom')}
+            >
+              <View className="onboard-split-row__main">
+                <Text className="onboard-split-row__name">从零自定义课表</Text>
+                <Text className="onboard-split-row__sub">手动创建第一个分化训练日并指定星期</Text>
+              </View>
+              <Text
+                className={`onboard-pick-row__state${
+                  splitChoice === 'custom' ? ' is-selected' : ''
+                }`}
+              >
+                {splitChoice === 'custom' ? '已选' : '选择'}
+              </Text>
+            </View>
           </View>
+
+          {selectedBlueprint ? (
+            <>
+              <Text className="onboard-section-title">周一至周日课表预览</Text>
+              <View className="onboard-sheet hairline-top hairline-bottom">
+                {ALL_WEEKDAYS.map((day, idx) => {
+                  const matched = selectedBlueprint.plans.find((p) => p.weekdays.includes(day))
+                  return (
+                    <View
+                      key={day}
+                      className={`onboard-day-preview${
+                        idx < ALL_WEEKDAYS.length - 1 ? ' hairline-bottom' : ''
+                      }`}
+                    >
+                      <Text className="onboard-day-preview__day">{getWeekdayLabel(day)}</Text>
+                      <Text
+                        className={`onboard-day-preview__plan${matched ? '' : ' is-rest'}`}
+                      >
+                        {matched
+                          ? `${matched.name} · ${matched.exercises.length} 个动作`
+                          : '休息恢复日'}
+                      </Text>
+                    </View>
+                  )
+                })}
+              </View>
+            </>
+          ) : (
+            <>
+              <Text className="onboard-section-title">自定义首个分化训练日</Text>
+              <View className="onboard-sheet hairline-top hairline-bottom">
+                <View className="onboard-row hairline-bottom">
+                  <Text className="onboard-row__label">训练日名称</Text>
+                  <Input
+                    className="onboard-input"
+                    type="text"
+                    maxlength={24}
+                    value={planName}
+                    placeholder="例如：胸部强化、下肢力量"
+                    placeholderStyle="color: #8A939C"
+                    onInput={(event) => setPlanName(event.detail.value)}
+                  />
+                </View>
+                <View className="onboard-row hairline-bottom">
+                  <Text className="onboard-row__label">预计时长</Text>
+                  <View className="onboard-control onboard-control--wide">
+                    <SegmentedControl
+                      compact
+                      options={DURATION_OPTIONS}
+                      value={estimatedMinutes}
+                      onChange={setEstimatedMinutes}
+                    />
+                  </View>
+                </View>
+                <View className="onboard-weekdays">
+                  <Text className="onboard-row__label">每周执行日</Text>
+                  <View className="onboard-weekdays__grid">
+                    {ALL_WEEKDAYS.map((day, idx) => {
+                      const active = customWeekdays.includes(day)
+                      return (
+                        <View
+                          key={day}
+                          className={`onboard-weekdays__cell${active ? ' is-active' : ''}${
+                            idx === ALL_WEEKDAYS.length - 1 ? ' is-last' : ''
+                          }`}
+                          onClick={() => handleToggleCustomWeekday(day)}
+                        >
+                          <Text className="onboard-weekdays__label">{getWeekdayShort(day)}</Text>
+                        </View>
+                      )
+                    })}
+                  </View>
+                </View>
+              </View>
+
+              <View className="onboard-list-head">
+                <Text className="onboard-list-head__title">训练动作</Text>
+                <View className="onboard-link-hit" onClick={() => setPickerOpen(true)}>
+                  <Text className="text-action">+ 添加动作</Text>
+                </View>
+              </View>
+
+              <View className="onboard-sheet hairline-top hairline-bottom">
+                {draftItems.length === 0 ? (
+                  <View className="onboard-empty" onClick={() => setPickerOpen(true)}>
+                    <Text className="onboard-empty__text">
+                      点击“+ 添加动作”从动作库挑选或自定义动作
+                    </Text>
+                  </View>
+                ) : (
+                  draftItems.map((item, idx) => {
+                    const info = exerciseMap[item.exerciseId]
+                    return (
+                      <View
+                        key={item.exerciseId}
+                        className={`onboard-ex${idx < draftItems.length - 1 ? ' hairline-bottom' : ''}`}
+                      >
+                        <View className="onboard-ex__top">
+                          <View className="onboard-ex__title-wrap">
+                            <Text className="onboard-ex__name">
+                              {info ? info.name : item.exerciseId}
+                            </Text>
+                            {info ? (
+                              <Text className="onboard-ex__muscle">{info.muscleGroup}</Text>
+                            ) : null}
+                          </View>
+                          <View onClick={() => handleToggleExercise(item.exerciseId)}>
+                            <Text className="onboard-ex__remove">移除</Text>
+                          </View>
+                        </View>
+                        <View className="onboard-ex__inputs">
+                          <View className="onboard-ex__field">
+                            <Text className="onboard-ex__field-label">组数</Text>
+                            <Input
+                              className="onboard-ex__field-input tabular-nums"
+                              type="number"
+                              value={item.targetSetsText}
+                              onInput={(event) =>
+                                handleUpdateDraft(item.exerciseId, {
+                                  targetSetsText: event.detail.value,
+                                })
+                              }
+                            />
+                          </View>
+                          <View className="onboard-ex__field">
+                            <Text className="onboard-ex__field-label">目标次数</Text>
+                            <Input
+                              className="onboard-ex__field-input tabular-nums"
+                              type="text"
+                              value={item.targetReps}
+                              onInput={(event) =>
+                                handleUpdateDraft(item.exerciseId, {
+                                  targetReps: event.detail.value,
+                                })
+                              }
+                            />
+                          </View>
+                          <View className="onboard-ex__field">
+                            <Text className="onboard-ex__field-label">{`参考重量 (${unit})`}</Text>
+                            <Input
+                              className="onboard-ex__field-input tabular-nums"
+                              type="digit"
+                              value={item.weightText}
+                              placeholder="0"
+                              placeholderStyle="color: #8A939C"
+                              onInput={(event) =>
+                                handleUpdateDraft(item.exerciseId, {
+                                  weightText: event.detail.value,
+                                })
+                              }
+                            />
+                          </View>
+                        </View>
+                      </View>
+                    )
+                  })
+                )}
+              </View>
+            </>
+          )}
 
           <View className="onboard-actions">
             <Button className="btn-primary" onClick={handleFinishWithPlan}>
-              完成并进入塑迹
+              {selectedBlueprint ? `套用${selectedBlueprint.name}并进入塑迹` : '完成并进入塑迹'}
             </Button>
             <View className="onboard-secondary" onClick={handleSkipPlan}>
-              <Text className="text-action">暂不创建，先进入首页</Text>
+              <Text className="text-action">暂不配置，先进入首页</Text>
             </View>
           </View>
         </View>
