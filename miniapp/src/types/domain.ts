@@ -8,6 +8,12 @@ export type MuscleGroup = '胸' | '背' | '腿' | '肩' | '核心' | '手臂';
 
 export type BodyMetricKey = 'weightKg' | 'bodyFatPct' | 'waistCm' | 'chestCm';
 
+export interface AuthSession {
+  isLoggedIn: boolean;
+  wechatCode?: string;
+  loggedInAt?: number;
+}
+
 export interface UserProfile {
   nickname: string;
   avatarInitials: string;
@@ -33,6 +39,7 @@ export interface Exercise {
   muscleGroup: MuscleGroup;
   equipment: string;
   cue: string;
+  isCustom?: boolean;
 }
 
 export interface PlanExerciseTemplate {
@@ -103,12 +110,12 @@ export interface BodyRecord {
   id: string;
   date: string;
   weightKg: number;
-  bodyFatPct: number;
-  waistCm: number;
-  chestCm: number;
-  hipCm: number;
-  armCm: number;
-  thighCm: number;
+  bodyFatPct: number | null;
+  waistCm: number | null;
+  chestCm: number | null;
+  hipCm: number | null;
+  armCm: number | null;
+  thighCm: number | null;
   note: string;
 }
 

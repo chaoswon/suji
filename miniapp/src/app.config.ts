@@ -9,6 +9,8 @@ export default defineAppConfig({
     'pages/session-detail/index',
     'pages/body-log/index',
     'pages/goal/index',
+    'pages/onboarding/index',
+    'pages/plan-editor/index',
     'pages/index/index',
   ],
   window: {

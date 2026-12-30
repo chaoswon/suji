@@ -2,11 +2,13 @@ import Taro from '@tarojs/taro'
 import { create } from 'zustand'
 import type {
   ActiveWorkout,
-  AppMode,
   AppPreferences,
+  AuthSession,
   BodyRecord,
   Exercise,
+  MuscleGroup,
   PrAchievement,
+  PlanExerciseTemplate,
   SessionExercise,
   StageGoal,
   UserProfile,
@@ -14,25 +16,7 @@ import type {
   WorkoutSession,
   WorkoutSet,
 } from '../types/domain'
-import { createSeedData } from '../data/seed'
-import {
-  ApiBodyRecord,
-  ApiGoal,
-  ApiProfile,
-  ApiTrainingSession,
-  ApiUser,
-  createBodyRecord,
-  createTrainingSession,
-  deleteBodyRecord as deleteRemoteBodyRecord,
-  deleteTrainingSession,
-  getCurrentUser,
-  listBodyRecords,
-  listTrainingSessions,
-  loginWithWechat,
-  updateBodyRecord,
-  upsertGoal,
-  upsertProfile,
-} from '../services/api'
+import { DEFAULT_EXERCISES, DEFAULT_PREFERENCES } from '../data/exercises'
 import {
   displayNumberToKg,
   getExercisePrMap,
@@ -40,10 +24,30 @@ import {
   toDateKey,
 } from '../utils/format'
 
-export const STORAGE_KEY = 'suji_v2_state'
-export const DEMO_STORAGE_KEY = 'suji_demo_state'
+export const STORAGE_KEY = 'suji_v3_state'
+
+const DEFAULT_PROFILE: UserProfile = {
+  nickname: '',
+  avatarInitials: '',
+  gender: '保密',
+  heightCm: 0,
+  age: 0,
+  experience: '进阶',
+  isWechatLinked: false,
+  phoneMasked: '',
+}
+
+const DEFAULT_GOAL: StageGoal = {
+  phase: 'cut',
+  startWeightKg: 0,
+  targetWeightKg: 0,
+  targetBodyFatPct: 0,
+  weeklySessions: 4,
+}
 
 interface PersistedSlice {
+  auth: AuthSession
+  onboardingCompleted: boolean
   profile: UserProfile
   goal: StageGoal
   preferences: AppPreferences
@@ -59,15 +63,36 @@ export interface ActiveSetPatch {
   reps?: number
 }
 
+export interface WechatLoginInput {
+  nickname: string
+  wechatCode?: string
+  phoneMasked?: string
+}
+
+export interface SavePlanInput {
+  id?: string
+  name: string
+  subtitle?: string
+  estimatedMinutes: number
+  exercises: PlanExerciseTemplate[]
+}
+
+export interface CustomExerciseInput {
+  name: string
+  muscleGroup: MuscleGroup
+  equipment: string
+  cue?: string
+}
+
 export interface SujiState extends PersistedSlice {
   hydrated: boolean
-  mode: AppMode
-  userId: string | null
-  authLoading: boolean
-  authError: string | null
   hydrate: () => void
-  startUsingAccount: () => Promise<boolean>
-  resetDemoData: () => void
+  loginWithWechat: (input: WechatLoginInput) => void
+  logout: () => void
+  completeOnboarding: () => void
+  savePlan: (input: SavePlanInput) => WorkoutPlan
+  deletePlan: (planId: string) => void
+  addCustomExercise: (input: CustomExerciseInput) => Exercise
   startWorkout: (planId?: string) => void
   startWorkoutFromSession: (sessionId: string) => void
   addExerciseToActive: (exerciseId: string) => void
@@ -132,6 +157,8 @@ function buildSetsForExercise(
 
 function pickPersisted(state: SujiState): PersistedSlice {
   return {
+    auth: state.auth,
+    onboardingCompleted: state.onboardingCompleted,
     profile: state.profile,
     goal: state.goal,
     preferences: state.preferences,
@@ -143,290 +170,21 @@ function pickPersisted(state: SujiState): PersistedSlice {
   }
 }
 
-function accountStorageKey(userId: string): string {
-  return `suji_account_state:${userId}`
-}
-
-function savePersisted(state: SujiState, storageKey?: string): void {
+function savePersisted(state: SujiState): void {
   try {
-    const key = storageKey ?? (state.mode === 'account' && state.userId
-      ? accountStorageKey(state.userId)
-      : DEMO_STORAGE_KEY)
-    Taro.setStorageSync(key, pickPersisted(state))
+    Taro.setStorageSync(STORAGE_KEY, pickPersisted(state))
   } catch (error) {
     // ignore storage failures in restricted environments
   }
 }
 
-function createEmptyAccountData() {
-  const seed = createSeedData()
-  return {
-    ...seed,
-    profile: {
-      ...seed.profile,
-      nickname: '',
-      avatarInitials: '?',
-      gender: '保密' as const,
-      heightCm: 0,
-      age: 0,
-      experience: '入门',
-      isWechatLinked: true,
-      phoneMasked: '',
-    },
-    goal: {
-      ...seed.goal,
-      startWeightKg: 0,
-      targetWeightKg: 0,
-      targetBodyFatPct: 0,
-      weeklySessions: 4,
-      phase: 'maintain' as const,
-    },
-    sessions: [],
-    bodyRecords: [],
-    activeWorkout: null,
-  }
-}
-
-function isLocalId(id: string, prefix: string): boolean {
-  return id.startsWith(`${prefix}-`) || id.startsWith('seed-')
-}
-
-function toDateKeyFromApi(value: string): string {
-  return toDateKey(new Date(value))
-}
-
-function mapGender(gender?: ApiProfile['gender']): UserProfile['gender'] {
-  if (gender === 'MALE') {
-    return '男'
-  }
-  if (gender === 'FEMALE') {
-    return '女'
-  }
-  return '保密'
-}
-
-function mapExperience(trainingPhase?: ApiProfile['trainingPhase']): string {
-  if (trainingPhase === 'BUILDING' || trainingPhase === 'RECOMP') {
-    return '进阶'
-  }
-  if (trainingPhase === 'CUTTING' || trainingPhase === 'MAINTAINING') {
-    return '高阶'
-  }
-  return '入门'
-}
-
-function mapGoalPhase(goalType?: ApiGoal['goalType']): StageGoal['phase'] {
-  if (goalType === 'MUSCLE_GAIN' || goalType === 'STRENGTH') {
-    return 'bulk'
-  }
-  if (goalType === 'FAT_LOSS' || goalType === 'SHAPING') {
-    return 'cut'
-  }
-  return 'maintain'
-}
-
-function mapGoalType(phase: StageGoal['phase']): ApiGoal['goalType'] {
-  if (phase === 'bulk') {
-    return 'MUSCLE_GAIN'
-  }
-  if (phase === 'cut') {
-    return 'FAT_LOSS'
-  }
-  return 'MAINTAIN'
-}
-
-function mapTrainingPhase(experience: string): ApiProfile['trainingPhase'] {
-  if (experience === '高阶') {
-    return 'CUTTING'
-  }
-  if (experience === '进阶') {
-    return 'BUILDING'
-  }
-  return 'BEGINNER'
-}
-
-function maskPhone(phone?: string | null): string {
-  if (!phone) {
-    return ''
-  }
-  if (phone.length < 7) {
-    return phone
-  }
-  return `${phone.slice(0, 3)}****${phone.slice(-4)}`
-}
-
-function findOrCreateExercise(exercises: Exercise[], name: string, equipment?: string | null, muscleGroup?: string | null): Exercise {
-  const existing = exercises.find((item) => item.name === name)
-  if (existing) {
-    return existing
-  }
-  const allowedGroups: Exercise['muscleGroup'][] = ['胸', '背', '腿', '肩', '核心', '手臂']
-  const group = allowedGroups.includes(muscleGroup as Exercise['muscleGroup'])
-    ? (muscleGroup as Exercise['muscleGroup'])
-    : '核心'
-  return {
-    id: `remote-exercise-${exercises.length + 1}`,
-    name,
-    muscleGroup: group,
-    equipment: equipment || '自重',
-    cue: '',
-  }
-}
-
-function mapBodyRecord(record: ApiBodyRecord): BodyRecord {
-  return {
-    id: record.id,
-    date: toDateKeyFromApi(record.recordDate),
-    weightKg: record.weightKg ?? 0,
-    bodyFatPct: record.bodyFatRate ?? 0,
-    waistCm: record.waistCm ?? 0,
-    chestCm: record.chestCm ?? 0,
-    hipCm: record.hipCm ?? 0,
-    armCm: record.armCm ?? 0,
-    thighCm: record.thighCm ?? 0,
-    note: record.note ?? '',
-  }
-}
-
-function mapTrainingSession(record: ApiTrainingSession, exercises: Exercise[]): WorkoutSession {
-  const startedAt = new Date(record.sessionDate).getTime()
-  const sessionExercises: SessionExercise[] = record.exercises.map((item) => {
-    const exercise = findOrCreateExercise(exercises, item.name, item.equipment, item.bodyPart)
-    if (!exercises.some((entry) => entry.id === exercise.id)) {
-      exercises.push(exercise)
-    }
-    const sets: WorkoutSet[] = item.sets.map((set) => ({
-      id: set.id,
-      weightKg: set.weightKg ?? 0,
-      reps: set.reps ?? 0,
-      completed: true,
-    }))
-    return {
-      id: item.id,
-      exerciseId: exercise.id,
-      name: item.name,
-      muscleGroup: exercise.muscleGroup,
-      sets,
-    }
-  })
-  const completedSets = sessionExercises.reduce((total, item) => total + item.sets.length, 0)
-  return {
-    id: record.id,
-    title: record.bodyPart || '训练记录',
-    planId: null,
-    dateKey: toDateKeyFromApi(record.sessionDate),
-    startedAt,
-    finishedAt: startedAt,
-    durationSec: 0,
-    totalVolumeKg: record.totalVolume ?? sessionExercises.reduce(
-      (total, item) => total + item.sets.reduce((sum, set) => sum + set.weightKg * set.reps, 0),
-      0,
-    ),
-    completedSets,
-    exercises: sessionExercises,
-    newPrs: [],
-    note: record.note ?? '',
-  }
-}
-
-function mapRemoteUser(user: ApiUser): UserProfile {
-  const nickname = user.nickname ?? ''
-  return {
-    nickname,
-    avatarInitials: nickname.slice(0, 1) || '?',
-    gender: mapGender(user.profile?.gender),
-    heightCm: user.profile?.heightCm ?? 0,
-    age: user.profile?.age ?? 0,
-    experience: mapExperience(user.profile?.trainingPhase),
-    isWechatLinked: true,
-    phoneMasked: maskPhone(user.phone),
-  }
-}
-
-function mapRemoteGoal(user: ApiUser, bodyRecords: BodyRecord[]): StageGoal {
-  const remoteGoal = user.goal
-  const sorted = [...bodyRecords].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
-  return {
-    phase: mapGoalPhase(remoteGoal?.goalType),
-    startWeightKg: sorted[0]?.weightKg ?? 0,
-    targetWeightKg: remoteGoal?.targetWeightKg ?? 0,
-    targetBodyFatPct: remoteGoal?.targetBodyFat ?? 0,
-    weeklySessions: 4,
-  }
-}
-
-function toBodyRecordPayload(record: BodyRecord, heightCm: number): Record<string, unknown> {
-  return {
-    recordDate: `${record.date}T00:00:00.000Z`,
-    heightCm: heightCm > 0 ? heightCm : undefined,
-    weightKg: record.weightKg,
-    bodyFatRate: record.bodyFatPct,
-    waistCm: record.waistCm,
-    chestCm: record.chestCm,
-    hipCm: record.hipCm,
-    armCm: record.armCm,
-    thighCm: record.thighCm,
-    note: record.note,
-  }
-}
-
-function toTrainingPayload(session: WorkoutSession): Record<string, unknown> {
-  return {
-    sessionDate: new Date(session.startedAt).toISOString(),
-    bodyPart: session.title || '自由训练',
-    note: session.note,
-    exercises: session.exercises.map((exercise) => ({
-      name: exercise.name,
-      bodyPart: exercise.muscleGroup,
-      sets: exercise.sets.filter((set) => set.completed).map((set, index) => ({
-        setIndex: index + 1,
-        weightKg: set.weightKg,
-        reps: Math.max(1, set.reps),
-      })),
-    })).filter((exercise) => (exercise.sets as unknown[]).length > 0),
-  }
-}
-
-function toProfilePayload(profile: UserProfile): Record<string, unknown> {
-  const gender = profile.gender === '男' ? 'MALE' : profile.gender === '女' ? 'FEMALE' : 'OTHER'
-  return {
-    nickname: profile.nickname,
-    gender,
-    age: profile.age > 0 ? profile.age : undefined,
-    heightCm: profile.heightCm > 0 ? profile.heightCm : undefined,
-    trainingPhase: mapTrainingPhase(profile.experience),
-  }
-}
-
-function toGoalPayload(goal: StageGoal): Record<string, unknown> {
-  return {
-    goalType: mapGoalType(goal.phase),
-    targetWeightKg: goal.targetWeightKg > 0 ? goal.targetWeightKg : undefined,
-    targetBodyFat: goal.targetBodyFatPct > 0 ? goal.targetBodyFatPct : undefined,
-  }
-}
-
-async function loadRemoteAccountData(loginUser: ApiUser) {
-  const [user, remoteBodyRecords, remoteTrainingSessions] = await Promise.all([
-    getCurrentUser(),
-    listBodyRecords(),
-    listTrainingSessions(),
-  ])
-  const data = createEmptyAccountData()
-  const bodyRecords = remoteBodyRecords.map(mapBodyRecord).sort((a, b) => (a.date < b.date ? -1 : 1))
-  const exercises = [...data.exercises]
-  const sessions = remoteTrainingSessions
-    .map((session) => mapTrainingSession(session, exercises))
-    .sort((a, b) => b.startedAt - a.startedAt)
-  const accountUser = { ...loginUser, ...user, profile: user.profile, goal: user.goal }
-  return {
-    ...data,
-    profile: mapRemoteUser(accountUser),
-    goal: mapRemoteGoal(accountUser, bodyRecords),
-    exercises,
-    sessions,
-    bodyRecords,
-  }
+function mergeExercises(stored: Exercise[]): Exercise[] {
+  const builtIns = DEFAULT_EXERCISES.map((item) => ({ ...item }))
+  const builtInIds = new Set(builtIns.map((item) => item.id))
+  const custom = stored
+    .filter((item) => item.isCustom && !builtInIds.has(item.id))
+    .map((item) => ({ ...item, isCustom: true }))
+  return [...builtIns, ...custom]
 }
 
 function isPersistedSlice(value: unknown): value is PersistedSlice {
@@ -483,131 +241,151 @@ function mapActiveExercise(
 }
 
 export const useSujiStore = create<SujiState>()((set, get) => ({
-  ...createEmptyAccountData(),
-  activeWorkout: null,
   hydrated: false,
-  mode: 'demo',
-  userId: null,
-  authLoading: false,
-  authError: null,
+  auth: { isLoggedIn: false },
+  onboardingCompleted: false,
+  profile: { ...DEFAULT_PROFILE },
+  goal: { ...DEFAULT_GOAL },
+  preferences: { ...DEFAULT_PREFERENCES },
+  exercises: DEFAULT_EXERCISES.map((item) => ({ ...item })),
+  plans: [],
+  sessions: [],
+  bodyRecords: [],
+  activeWorkout: null,
 
   hydrate: () => {
-    void get().startUsingAccount().then((loggedIn) => {
-      if (loggedIn) {
-        return
-      }
-      const seed = createSeedData()
-      let stored: unknown
-      try {
-        stored = Taro.getStorageSync(DEMO_STORAGE_KEY)
-        if (!isPersistedSlice(stored)) {
-          stored = Taro.getStorageSync(STORAGE_KEY)
-          if (isPersistedSlice(stored)) {
-            Taro.setStorageSync(DEMO_STORAGE_KEY, stored)
-            Taro.removeStorageSync(STORAGE_KEY)
-          }
-        }
-      } catch (error) {
-        stored = undefined
-      }
-      if (isPersistedSlice(stored)) {
-        set({
-          hydrated: true,
-          mode: 'demo',
-          userId: null,
-          authLoading: false,
-          profile: { ...seed.profile, ...stored.profile },
-          goal: { ...seed.goal, ...stored.goal },
-          preferences: { ...seed.preferences, ...stored.preferences },
-          exercises: stored.exercises,
-          plans: stored.plans,
-          sessions: stored.sessions,
-          bodyRecords: stored.bodyRecords,
-          activeWorkout: stored.activeWorkout ?? null,
-        })
-        return
-      }
-      set({
-        ...seed,
-        activeWorkout: null,
-        hydrated: true,
-        mode: 'demo',
-        userId: null,
-        authLoading: false,
-      })
-      savePersisted(get(), DEMO_STORAGE_KEY)
-    })
-  },
-
-  startUsingAccount: async () => {
-    set({ authLoading: true, authError: null })
+    let stored: unknown
     try {
-      const auth = await loginWithWechat()
-      const key = accountStorageKey(auth.user.id)
-      try {
-        const remote = await loadRemoteAccountData(auth.user)
-        set({
-          ...remote,
-          activeWorkout: null,
-          hydrated: true,
-          mode: 'account',
-          userId: auth.user.id,
-          authLoading: false,
-          authError: null,
-        })
-        savePersisted(get(), key)
-        return true
-      } catch (error) {
-        const cached: unknown = Taro.getStorageSync(key)
-        if (isPersistedSlice(cached)) {
-          set({
-            hydrated: true,
-            mode: 'account',
-            userId: auth.user.id,
-            authLoading: false,
-            authError: '网络暂不可用，已显示该账户的本地缓存',
-            profile: cached.profile,
-            goal: cached.goal,
-            preferences: cached.preferences,
-            exercises: cached.exercises,
-            plans: cached.plans,
-            sessions: cached.sessions,
-            bodyRecords: cached.bodyRecords,
-            activeWorkout: cached.activeWorkout ?? null,
-          })
-          return true
-        }
-        const empty = createEmptyAccountData()
-        set({
-          ...empty,
-          hydrated: true,
-          mode: 'account',
-          userId: auth.user.id,
-          authLoading: false,
-          authError: '账户数据暂时无法加载，请稍后重试',
-        })
-        savePersisted(get(), key)
-        return true
-      }
+      stored = Taro.getStorageSync(STORAGE_KEY)
     } catch (error) {
-      set({ authLoading: false, authError: error instanceof Error ? error.message : '登录不可用' })
-      return false
+      stored = undefined
     }
-  },
-
-  resetDemoData: () => {
-    if (get().mode !== 'demo') {
+    if (isPersistedSlice(stored)) {
+      const auth: AuthSession =
+        stored.auth && typeof stored.auth.isLoggedIn === 'boolean'
+          ? stored.auth
+          : { isLoggedIn: false }
+      set({
+        hydrated: true,
+        auth,
+        onboardingCompleted: stored.onboardingCompleted === true,
+        profile: { ...DEFAULT_PROFILE, ...stored.profile },
+        goal: { ...DEFAULT_GOAL, ...stored.goal },
+        preferences: { ...DEFAULT_PREFERENCES, ...stored.preferences },
+        exercises: mergeExercises(stored.exercises),
+        plans: stored.plans,
+        sessions: stored.sessions,
+        bodyRecords: stored.bodyRecords,
+        activeWorkout: stored.activeWorkout ?? null,
+      })
       return
     }
-    const seed = createSeedData()
+    set({ hydrated: true })
+  },
+
+  loginWithWechat: (input: WechatLoginInput) => {
+    const state = get()
+    const nickname = input.nickname.trim()
     set({
-      ...seed,
-      activeWorkout: null,
-      hydrated: true,
-      mode: 'demo',
-      userId: null,
+      auth: {
+        isLoggedIn: true,
+        wechatCode: input.wechatCode,
+        loggedInAt: Date.now(),
+      },
+      profile: {
+        ...state.profile,
+        nickname,
+        avatarInitials: nickname.slice(0, 1) || '我',
+        isWechatLinked: true,
+        phoneMasked: input.phoneMasked || '',
+      },
     })
-    savePersisted(get(), DEMO_STORAGE_KEY)
+    savePersisted(get())
+  },
+
+  logout: () => {
+    set({
+      auth: { isLoggedIn: false },
+      onboardingCompleted: false,
+      profile: { ...DEFAULT_PROFILE },
+      goal: { ...DEFAULT_GOAL },
+      preferences: { ...DEFAULT_PREFERENCES },
+      exercises: DEFAULT_EXERCISES.map((item) => ({ ...item })),
+      plans: [],
+      sessions: [],
+      bodyRecords: [],
+      activeWorkout: null,
+    })
+    try {
+      Taro.removeStorageSync(STORAGE_KEY)
+    } catch (error) {
+      // ignore storage failures in restricted environments
+    }
+  },
+
+  completeOnboarding: () => {
+    set({ onboardingCompleted: true })
+    savePersisted(get())
+  },
+
+  savePlan: (input: SavePlanInput): WorkoutPlan => {
+    const state = get()
+    const focus: MuscleGroup[] = []
+    input.exercises.forEach((template) => {
+      const exercise = state.exercises.find((item) => item.id === template.exerciseId)
+      if (exercise && !focus.includes(exercise.muscleGroup)) {
+        focus.push(exercise.muscleGroup)
+      }
+    })
+    const exercises = input.exercises.map((item) => ({ ...item }))
+    const existing = input.id ? state.plans.find((item) => item.id === input.id) : undefined
+    if (existing) {
+      const updated: WorkoutPlan = {
+        ...existing,
+        name: input.name,
+        subtitle: input.subtitle !== undefined ? input.subtitle : existing.subtitle,
+        focus,
+        estimatedMinutes: input.estimatedMinutes,
+        exercises,
+      }
+      set({
+        plans: state.plans.map((item) => (item.id === existing.id ? updated : item)),
+      })
+      savePersisted(get())
+      return updated
+    }
+    const created: WorkoutPlan = {
+      id: input.id || generateId('plan'),
+      name: input.name,
+      subtitle: input.subtitle ?? '',
+      focus,
+      estimatedMinutes: input.estimatedMinutes,
+      exercises,
+    }
+    set({ plans: [...state.plans, created] })
+    savePersisted(get())
+    return created
+  },
+
+  deletePlan: (planId: string) => {
+    const state = get()
+    set({ plans: state.plans.filter((item) => item.id !== planId) })
+    savePersisted(get())
+  },
+
+  addCustomExercise: (input: CustomExerciseInput): Exercise => {
+    const state = get()
+    const created: Exercise = {
+      id: generateId('custom-ex'),
+      name: input.name.trim(),
+      muscleGroup: input.muscleGroup,
+      equipment: input.equipment.trim() || '自重',
+      cue: input.cue ? input.cue.trim() : '',
+      isCustom: true,
+    }
+    set({ exercises: [...state.exercises, created] })
+    savePersisted(get())
+    return created
   },
 
   startWorkout: (planId?: string) => {
@@ -874,9 +652,7 @@ export const useSujiStore = create<SujiState>()((set, get) => ({
 
     const exercises: SessionExercise[] = workout.exercises.map((exercise) => {
       const sets: WorkoutSet[] = exercise.sets.map((set) => {
-        const effectiveCompleted = hasCompletedAny
-          ? set.completed
-          : set.reps > 0
+        const effectiveCompleted = hasCompletedAny ? set.completed : set.reps > 0
         if (effectiveCompleted) {
           completedSets += 1
           totalVolumeKg += set.weightKg * set.reps
@@ -938,19 +714,6 @@ export const useSujiStore = create<SujiState>()((set, get) => ({
       activeWorkout: null,
     })
     savePersisted(get())
-    if (state.mode === 'account') {
-      void createTrainingSession(toTrainingPayload(session)).then((remoteSession) => {
-        const current = get()
-        set({
-          sessions: current.sessions.map((item) =>
-            item.id === session.id ? { ...item, id: remoteSession.id } : item,
-          ),
-        })
-        savePersisted(get())
-      }).catch(() => {
-        set({ authError: '训练记录已保存在本机，暂未同步到账户' })
-      })
-    }
     return session
   },
 
@@ -960,11 +723,6 @@ export const useSujiStore = create<SujiState>()((set, get) => ({
       sessions: state.sessions.filter((item) => item.id !== sessionId),
     })
     savePersisted(get())
-    if (state.mode === 'account' && !isLocalId(sessionId, 'session')) {
-      void deleteTrainingSession(sessionId).catch(() => {
-        set({ authError: '训练记录已从本机移除，服务器同步失败' })
-      })
-    }
   },
 
   addBodyRecord: (input: Omit<BodyRecord, 'id'>) => {
@@ -981,27 +739,6 @@ export const useSujiStore = create<SujiState>()((set, get) => ({
     nextRecords.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
     set({ bodyRecords: nextRecords })
     savePersisted(get())
-    if (state.mode === 'account') {
-      const savedRecord = nextRecords.find((item) => item.date === input.date)
-      if (savedRecord) {
-        const payload = toBodyRecordPayload(savedRecord, state.profile.heightCm)
-        const request = existing && !isLocalId(existing.id, 'body')
-          ? updateBodyRecord(existing.id, payload)
-          : createBodyRecord(payload)
-        void request.then((remoteRecord) => {
-          const current = get()
-          const mapped = mapBodyRecord(remoteRecord)
-          set({
-            bodyRecords: current.bodyRecords.map((item) =>
-              item.date === mapped.date ? mapped : item,
-            ),
-          })
-          savePersisted(get())
-        }).catch(() => {
-          set({ authError: '体测记录已保存在本机，暂未同步到账户' })
-        })
-      }
-    }
   },
 
   deleteBodyRecord: (id: string) => {
@@ -1010,39 +747,22 @@ export const useSujiStore = create<SujiState>()((set, get) => ({
       bodyRecords: state.bodyRecords.filter((item) => item.id !== id),
     })
     savePersisted(get())
-    if (state.mode === 'account' && !isLocalId(id, 'body')) {
-      void deleteRemoteBodyRecord(id).catch(() => {
-        set({ authError: '体测记录已从本机移除，服务器同步失败' })
-      })
-    }
   },
 
   updateProfile: (patch: Partial<UserProfile>) => {
     const state = get()
-    const profile = { ...state.profile, ...patch }
     set({
-      profile,
+      profile: { ...state.profile, ...patch },
     })
     savePersisted(get())
-    if (state.mode === 'account') {
-      void upsertProfile(toProfilePayload(profile)).catch(() => {
-        set({ authError: '资料已保存在本机，暂未同步到账户' })
-      })
-    }
   },
 
   updateGoal: (patch: Partial<StageGoal>) => {
     const state = get()
-    const goal = { ...state.goal, ...patch }
     set({
-      goal,
+      goal: { ...state.goal, ...patch },
     })
     savePersisted(get())
-    if (state.mode === 'account') {
-      void upsertGoal(toGoalPayload(goal)).catch(() => {
-        set({ authError: '目标已保存在本机，暂未同步到账户' })
-      })
-    }
   },
 
   updatePreferences: (patch: Partial<AppPreferences>) => {

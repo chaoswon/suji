@@ -51,20 +51,23 @@ export default function GoalPage() {
 
   const [phase, setPhase] = useState<GoalPhase>(goal.phase)
   const [targetWeightText, setTargetWeightText] = useState(
-    formatWeight(goal.targetWeightKg, unit, false),
+    goal.targetWeightKg > 0 ? formatWeight(goal.targetWeightKg, unit, false) : '',
   )
-  const [targetBodyFatText, setTargetBodyFatText] = useState(String(goal.targetBodyFatPct))
-  const [weeklySessionsText, setWeeklySessionsText] = useState(String(goal.weeklySessions))
+  const [targetBodyFatText, setTargetBodyFatText] = useState(
+    goal.targetBodyFatPct > 0 ? String(goal.targetBodyFatPct) : '',
+  )
+  const [weeklySessionsText, setWeeklySessionsText] = useState(String(goal.weeklySessions || 4))
   const [nickname, setNickname] = useState(profile.nickname)
   const [gender, setGender] = useState<GenderChoice>(profile.gender)
-  const [heightText, setHeightText] = useState(String(profile.heightCm))
-  const [ageText, setAgeText] = useState(String(profile.age))
+  const [heightText, setHeightText] = useState(profile.heightCm > 0 ? String(profile.heightCm) : '')
+  const [ageText, setAgeText] = useState(profile.age > 0 ? String(profile.age) : '')
   const [experience, setExperience] = useState(profile.experience)
 
   const handleSave = () => {
     const nicknameValue = nickname.trim()
     const targetWeightDisplay = Number(targetWeightText)
-    const targetBodyFat = Number(targetBodyFatText)
+    const targetBodyFatTrimmed = targetBodyFatText.trim()
+    const targetBodyFat = targetBodyFatTrimmed === '' ? 0 : Number(targetBodyFatTrimmed)
     const heightValue = Number(heightText)
     const ageValue = Number(ageText)
     const weeklySessions = Number(weeklySessionsText)
@@ -77,7 +80,7 @@ export default function GoalPage() {
       Taro.showToast({ title: '请输入有效的目标体重', icon: 'none' })
       return
     }
-    if (!Number.isFinite(targetBodyFat) || targetBodyFat <= 0) {
+    if (!Number.isFinite(targetBodyFat) || targetBodyFat < 0) {
       Taro.showToast({ title: '请输入有效的目标体脂率', icon: 'none' })
       return
     }

@@ -20,16 +20,16 @@ function goBack(fallbackUrl: string): void {
   })
 }
 
-function parseOptionalNumber(text: string): number {
+function parseOptionalNullable(text: string): number | null {
   const trimmed = text.trim()
   if (trimmed === '') {
-    return 0
+    return null
   }
   const value = Number(trimmed)
-  if (!Number.isFinite(value) || value < 0) {
-    return 0
+  if (!Number.isFinite(value) || value <= 0) {
+    return null
   }
-  return value
+  return Math.round(value * 10) / 10
 }
 
 function formatSignedDelta(value: number): string {
@@ -69,7 +69,7 @@ export default function BodyLogPage() {
   const weightDisplayValue = weightText.trim() === '' ? NaN : Number(weightText)
   const hasValidWeight = Number.isFinite(weightDisplayValue) && weightDisplayValue > 0
   const weightKg = hasValidWeight ? displayNumberToKg(weightDisplayValue, unit) : 0
-  const bmiText = hasValidWeight ? calculateBmi(weightKg, heightCm) : ''
+  const bmiText = hasValidWeight && heightCm > 0 ? calculateBmi(weightKg, heightCm) : ''
 
   let deltaText = ''
   if (hasValidWeight && latestRecord) {
@@ -99,31 +99,39 @@ export default function BodyLogPage() {
       bodyFatPct:
         bodyFatText.trim() === '' && existingForDate
           ? existingForDate.bodyFatPct
-          : parseOptionalNumber(bodyFatText),
+          : parseOptionalNullable(bodyFatText),
       waistCm:
         waistText.trim() === '' && existingForDate
           ? existingForDate.waistCm
-          : parseOptionalNumber(waistText),
+          : parseOptionalNullable(waistText),
       chestCm:
         chestText.trim() === '' && existingForDate
           ? existingForDate.chestCm
-          : parseOptionalNumber(chestText),
+          : parseOptionalNullable(chestText),
       hipCm:
         hipText.trim() === '' && existingForDate
           ? existingForDate.hipCm
-          : parseOptionalNumber(hipText),
+          : parseOptionalNullable(hipText),
       armCm:
         armText.trim() === '' && existingForDate
           ? existingForDate.armCm
-          : parseOptionalNumber(armText),
+          : parseOptionalNullable(armText),
       thighCm:
         thighText.trim() === '' && existingForDate
           ? existingForDate.thighCm
-          : parseOptionalNumber(thighText),
+          : parseOptionalNullable(thighText),
       note: note.trim() === '' && existingForDate ? existingForDate.note : note.trim(),
     })
     Taro.showToast({ title: '体测记录已保存', icon: 'success' })
     goBack('/pages/body/index')
+  }
+
+  const calcParts: string[] = []
+  if (bmiText) {
+    calcParts.push(`BMI ${bmiText}`)
+  }
+  if (deltaText) {
+    calcParts.push(deltaText)
   }
 
   return (
@@ -146,16 +154,14 @@ export default function BodyLogPage() {
             className="body-log-input tabular-nums"
             type="digit"
             value={weightText}
-            placeholder="0"
+            placeholder="请输入体重"
             placeholderStyle="color: #8A939C"
             onInput={(event) => setWeightText(event.detail.value)}
           />
         </View>
         <View className="body-log-calc hairline-bottom">
           <Text className="body-log-calc__text tabular-nums">
-            {hasValidWeight
-              ? `BMI ${bmiText}${deltaText ? ` · ${deltaText}` : ''}`
-              : '输入体重后自动计算 BMI'}
+            {calcParts.length > 0 ? calcParts.join(' · ') : '输入体重后自动计算 BMI 与差值'}
           </Text>
         </View>
         <View className="body-log-row">
@@ -164,7 +170,7 @@ export default function BodyLogPage() {
             className="body-log-input tabular-nums"
             type="digit"
             value={bodyFatText}
-            placeholder="0"
+            placeholder="选填"
             placeholderStyle="color: #8A939C"
             onInput={(event) => setBodyFatText(event.detail.value)}
           />
@@ -180,7 +186,7 @@ export default function BodyLogPage() {
             className="body-log-input tabular-nums"
             type="digit"
             value={waistText}
-            placeholder="0"
+            placeholder="选填"
             placeholderStyle="color: #8A939C"
             onInput={(event) => setWaistText(event.detail.value)}
           />
@@ -191,7 +197,7 @@ export default function BodyLogPage() {
             className="body-log-input tabular-nums"
             type="digit"
             value={chestText}
-            placeholder="0"
+            placeholder="选填"
             placeholderStyle="color: #8A939C"
             onInput={(event) => setChestText(event.detail.value)}
           />
@@ -202,7 +208,7 @@ export default function BodyLogPage() {
             className="body-log-input tabular-nums"
             type="digit"
             value={hipText}
-            placeholder="0"
+            placeholder="选填"
             placeholderStyle="color: #8A939C"
             onInput={(event) => setHipText(event.detail.value)}
           />
@@ -213,7 +219,7 @@ export default function BodyLogPage() {
             className="body-log-input tabular-nums"
             type="digit"
             value={armText}
-            placeholder="0"
+            placeholder="选填"
             placeholderStyle="color: #8A939C"
             onInput={(event) => setArmText(event.detail.value)}
           />
@@ -224,7 +230,7 @@ export default function BodyLogPage() {
             className="body-log-input tabular-nums"
             type="digit"
             value={thighText}
-            placeholder="0"
+            placeholder="选填"
             placeholderStyle="color: #8A939C"
             onInput={(event) => setThighText(event.detail.value)}
           />

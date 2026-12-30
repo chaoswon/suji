@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Button, Input, ScrollView, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import SegmentedControl from '@/components/SegmentedControl/index'
+import type { SegmentedOption } from '@/components/SegmentedControl/index'
 import TopBar from '@/components/TopBar/index'
 import { useSujiStore } from '@/store/useSujiStore'
 import type { MuscleGroup } from '@/types/domain'
@@ -24,11 +25,23 @@ const TRAIN_TABS: Array<{ label: string; value: TrainTab }> = [
 ]
 
 const EXERCISE_FILTERS: ExerciseFilter[] = ['全部', '胸', '背', '腿', '肩', '核心', '手臂']
+const CUSTOM_MUSCLE_OPTIONS: Array<SegmentedOption<MuscleGroup>> = [
+  { label: '胸', value: '胸' },
+  { label: '背', value: '背' },
+  { label: '腿', value: '腿' },
+  { label: '肩', value: '肩' },
+  { label: '核心', value: '核心' },
+  { label: '手臂', value: '手臂' },
+]
 
 export default function TrainPage() {
   const [tab, setTab] = useState<TrainTab>('plans')
   const [filter, setFilter] = useState<ExerciseFilter>('全部')
   const [query, setQuery] = useState('')
+  const [customOpen, setCustomOpen] = useState(false)
+  const [customName, setCustomName] = useState('')
+  const [customMuscle, setCustomMuscle] = useState<MuscleGroup>('腿')
+  const [customEquipment, setCustomEquipment] = useState('')
 
   const activeWorkout = useSujiStore((state) => state.activeWorkout)
   const plans = useSujiStore((state) => state.plans)
@@ -36,6 +49,7 @@ export default function TrainPage() {
   const exercises = useSujiStore((state) => state.exercises)
   const preferences = useSujiStore((state) => state.preferences)
   const startWorkout = useSujiStore((state) => state.startWorkout)
+  const addCustomExercise = useSujiStore((state) => state.addCustomExercise)
 
   const unit = preferences.weightUnit
 
@@ -88,12 +102,34 @@ export default function TrainPage() {
     Taro.navigateTo({ url: '/pages/session/index' })
   }
 
+  const handleOpenPlanEditor = (planId?: string) => {
+    const url = planId ? `/pages/plan-editor/index?id=${planId}` : '/pages/plan-editor/index'
+    Taro.navigateTo({ url })
+  }
+
   const handleResume = () => {
     Taro.navigateTo({ url: '/pages/session/index' })
   }
 
   const handleOpenSession = (sessionId: string) => {
     Taro.navigateTo({ url: `/pages/session-detail/index?id=${sessionId}` })
+  }
+
+  const handleAddCustomExercise = () => {
+    const trimmed = customName.trim()
+    if (!trimmed) {
+      Taro.showToast({ title: '请输入动作名称', icon: 'none' })
+      return
+    }
+    addCustomExercise({
+      name: trimmed,
+      muscleGroup: customMuscle,
+      equipment: customEquipment.trim() || '自重',
+    })
+    setCustomName('')
+    setCustomEquipment('')
+    setCustomOpen(false)
+    Taro.showToast({ title: '已添加自定义动作', icon: 'success' })
   }
 
   const renderPlans = () => (
@@ -104,34 +140,72 @@ export default function TrainPage() {
           <Text className="text-action">继续</Text>
         </View>
       ) : null}
-      <View className="train-list">
-        {plans.map((plan) => {
-          const preview = plan.exercises
-            .map((template) => exerciseNameMap[template.exerciseId] || template.exerciseId)
-            .join(' · ')
-          return (
-            <View
-              key={plan.id}
-              className="train-plan-row"
-              onClick={() => handleStartPlan(plan.id)}
-            >
-              <View className="train-plan-row__main">
-                <Text className="train-row-title">{plan.name}</Text>
-                <Text className="train-row-sub">{`预计 ${plan.estimatedMinutes} 分钟 · ${plan.exercises.length} 个动作`}</Text>
-                <Text className="train-row-preview">{preview}</Text>
-              </View>
-              <View className="train-plan-row__action">
-                <Text className="text-action">开始</Text>
-              </View>
+
+      {plans.length === 0 ? (
+        <View className="train-empty-panel">
+          <View className="train-empty-box hairline-top hairline-bottom">
+            <Text className="train-row-title">还没有训练计划</Text>
+            <Text className="train-row-sub">
+              创建你的专属分化计划，设定常用动作与目标组数，随时一键开始训练。
+            </Text>
+          </View>
+          <View className="train-free">
+            <Button className="btn-primary" onClick={() => handleOpenPlanEditor()}>
+              新建训练计划
+            </Button>
+            <View className="train-alt-link" onClick={() => handleStartPlan()}>
+              <Text className="text-action">自由开始一次训练</Text>
             </View>
-          )
-        })}
-      </View>
-      <View className="train-free">
-        <Button className="btn-primary" onClick={() => handleStartPlan()}>
-          自由开始一次训练
-        </Button>
-      </View>
+          </View>
+        </View>
+      ) : (
+        <>
+          <View className="train-plan-head">
+            <Text className="train-plan-head__title">我的训练计划</Text>
+            <View onClick={() => handleOpenPlanEditor()}>
+              <Text className="text-action">+ 新建计划</Text>
+            </View>
+          </View>
+          <View className="train-list">
+            {plans.map((plan) => {
+              const preview = plan.exercises
+                .map((template) => exerciseNameMap[template.exerciseId] || template.exerciseId)
+                .join(' · ')
+              return (
+                <View key={plan.id} className="train-plan-row">
+                  <View
+                    className="train-plan-row__main"
+                    onClick={() => handleStartPlan(plan.id)}
+                  >
+                    <Text className="train-row-title">{plan.name}</Text>
+                    <Text className="train-row-sub">{`预计 ${plan.estimatedMinutes} 分钟 · ${plan.exercises.length} 个动作`}</Text>
+                    {preview ? <Text className="train-row-preview">{preview}</Text> : null}
+                  </View>
+                  <View className="train-plan-row__ops">
+                    <View
+                      className="train-plan-row__op"
+                      onClick={() => handleOpenPlanEditor(plan.id)}
+                    >
+                      <Text className="train-plan-row__edit">编辑</Text>
+                    </View>
+                    <View
+                      className="train-plan-row__op"
+                      onClick={() => handleStartPlan(plan.id)}
+                    >
+                      <Text className="text-action">开始</Text>
+                    </View>
+                  </View>
+                </View>
+              )
+            })}
+          </View>
+          <View className="train-free">
+            <Button className="btn-primary" onClick={() => handleStartPlan()}>
+              自由开始一次训练
+            </Button>
+          </View>
+        </>
+      )}
     </View>
   )
 
@@ -176,6 +250,11 @@ export default function TrainPage() {
             </Text>
           </View>
         ))}
+        {orderedSessions.length === 0 ? (
+          <Text className="train-empty">
+            暂无训练记录，完成一次训练后将自动统计容量与个人最佳纪录。
+          </Text>
+        ) : null}
       </View>
     </View>
   )
@@ -190,7 +269,39 @@ export default function TrainPage() {
           placeholderClass="train-search__placeholder"
           onInput={(event) => setQuery(event.detail.value)}
         />
+        <View className="train-custom-toggle" onClick={() => setCustomOpen(!customOpen)}>
+          <Text className="text-action">{customOpen ? '收起' : '+ 自定义'}</Text>
+        </View>
       </View>
+      {customOpen ? (
+        <View className="train-custom-box hairline-top hairline-bottom">
+          <View className="train-custom-box__inputs">
+            <Input
+              className="train-custom-box__input"
+              value={customName}
+              placeholder="输入新动作名称"
+              placeholderStyle="color: #8A939C"
+              onInput={(event) => setCustomName(event.detail.value)}
+            />
+            <Input
+              className="train-custom-box__input"
+              value={customEquipment}
+              placeholder="器械（如哑铃/自重）"
+              placeholderStyle="color: #8A939C"
+              onInput={(event) => setCustomEquipment(event.detail.value)}
+            />
+          </View>
+          <SegmentedControl
+            compact
+            options={CUSTOM_MUSCLE_OPTIONS}
+            value={customMuscle}
+            onChange={setCustomMuscle}
+          />
+          <View className="train-custom-box__submit" onClick={handleAddCustomExercise}>
+            <Text className="text-action">确认添加至动作库</Text>
+          </View>
+        </View>
+      ) : null}
       <ScrollView scrollX className="train-filters">
         <View className="train-filters__inner">
           {EXERCISE_FILTERS.map((item) => (
@@ -212,7 +323,9 @@ export default function TrainPage() {
               <View className="train-exercise-row__main">
                 <Text className="train-row-title">{exercise.name}</Text>
                 <Text className="train-row-sub">
-                  {`${exercise.muscleGroup} · ${exercise.equipment} · ${exercise.cue}`}
+                  {`${exercise.muscleGroup} · ${exercise.equipment}${
+                    exercise.cue ? ` · ${exercise.cue}` : ''
+                  }`}
                 </Text>
               </View>
               <Text className="train-exercise-row__pr tabular-nums">

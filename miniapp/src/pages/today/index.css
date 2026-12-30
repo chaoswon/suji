@@ -242,3 +242,43 @@
     transition: none;
   }
 }
+
+.today-focus__alt {
+  margin-top: 14px;
+  display: flex;
+  justify-content: center;
+  padding: 4px 0;
+}
+
+.today-setup {
+  padding: 28px 0 0;
+}
+
+.today-setup .today-heading {
+  display: block;
+  padding: 0 20px 12px;
+}
+
+.today-setup__list {
+  background-color: var(--bg-surface);
+}
+
+.today-setup__row {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px;
+}
+
+.today-setup__title {
+  font-size: var(--text-body);
+  font-weight: 600;
+  color: var(--ink-primary);
+  line-height: 1.4;
+}
+
+.today-setup__desc {
+  margin-top: 4px;
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+  line-height: 1.5;
+}

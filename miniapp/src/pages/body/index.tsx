@@ -11,7 +11,6 @@ import {
   formatShortMonthDay,
   formatWeight,
   kgToDisplayNumber,
-  parseDateKey,
   toDateKey,
 } from '@/utils/format'
 import './index.css'
@@ -61,6 +60,14 @@ function formatSignedDelta(value: number, unitSuffix: string): string {
   return unitSuffix ? `${sign}${absText} ${unitSuffix}` : `${sign}${absText}`
 }
 
+function getMetricNumeric(record: BodyRecord, key: MetricKey): number | null {
+  const raw = record[key]
+  if (raw === null || !Number.isFinite(raw) || raw <= 0) {
+    return null
+  }
+  return raw
+}
+
 export default function BodyPage() {
   const [metric, setMetric] = useState<MetricKey>('weightKg')
   const [range, setRange] = useState<RangeKey>('30')
@@ -77,48 +84,51 @@ export default function BodyPage() {
     [bodyRecords],
   )
 
-  const latestRecord = sortedAsc.length > 0 ? sortedAsc[sortedAsc.length - 1] : null
-  const earliestRecord = sortedAsc.length > 0 ? sortedAsc[0] : null
-
   const metricUnit = metric === 'weightKg' ? unit : metric === 'bodyFatPct' ? '%' : 'cm'
   const metricLabel =
     METRIC_OPTIONS.find((option) => option.value === metric)?.label || '体重'
 
-  const toDisplayValue = (record: BodyRecord): number => {
-    const raw = record[metric]
-    if (metric === 'weightKg') {
-      return kgToDisplayNumber(raw, unit)
-    }
-    return Math.round(raw * 10) / 10
-  }
+  const validForMetric = useMemo(() => {
+    const out: Array<{ date: string; value: number }> = []
+    sortedAsc.forEach((record) => {
+      const raw = getMetricNumeric(record, metric)
+      if (raw !== null) {
+        const display =
+          metric === 'weightKg' ? kgToDisplayNumber(raw, unit) : Math.round(raw * 10) / 10
+        out.push({ date: record.date, value: display })
+      }
+    })
+    return out
+  }, [sortedAsc, metric, unit])
 
   const chartPoints = useMemo<TrajectoryPoint[]>(() => {
-    let scoped = sortedAsc
+    let scoped = validForMetric
     if (range !== 'all') {
       const days = Number(range)
       const today = new Date()
       today.setHours(12, 0, 0, 0)
       const cutoffKey = toDateKey(new Date(today.getTime() - days * DAY_MS))
-      scoped = sortedAsc.filter((record) => record.date >= cutoffKey)
+      scoped = validForMetric.filter((item) => item.date >= cutoffKey)
     }
-    return scoped.map((record) => {
-      const raw = record[metric]
-      const value =
-        metric === 'weightKg' ? kgToDisplayNumber(raw, unit) : Math.round(raw * 10) / 10
-      return {
-        label: formatShortMonthDay(record.date),
-        value,
-      }
-    })
-  }, [sortedAsc, range, metric, unit])
+    return scoped.map((item) => ({
+      label: formatShortMonthDay(item.date),
+      value: item.value,
+    }))
+  }, [validForMetric, range])
 
-  const currentDisplayValue = latestRecord ? toDisplayValue(latestRecord) : null
-  const currentText = currentDisplayValue === null ? '--' : formatFixedOne(currentDisplayValue)
+  const latestMetricPoint =
+    validForMetric.length > 0 ? validForMetric[validForMetric.length - 1] : null
+  const currentText = latestMetricPoint === null ? '--' : formatFixedOne(latestMetricPoint.value)
 
-  const rangeFirstPoint = chartPoints.length > 0 ? chartPoints[0] : null
-  const rangeLastPoint = chartPoints.length > 0 ? chartPoints[chartPoints.length - 1] : null
+  const rangeFirstPoint = chartPoints.length > 1 ? chartPoints[0] : null
+  const rangeLastPoint = chartPoints.length > 1 ? chartPoints[chartPoints.length - 1] : null
 
-  let deltaText = '暂无区间对比数据'
+  let deltaText =
+    bodyRecords.length === 0
+      ? '记录首次体测后开启体态追踪'
+      : chartPoints.length === 1
+      ? '已记录 1 条数据，再记录 1 次即可生成变化曲线'
+      : `暂无${metricLabel}记录`
   let deltaIsPositive = false
   if (rangeFirstPoint && rangeLastPoint) {
     const delta = rangeLastPoint.value - rangeFirstPoint.value
@@ -137,10 +147,10 @@ export default function BodyPage() {
 
   let targetValue: number | undefined
   let targetLabel: string | undefined
-  if (metric === 'weightKg') {
+  if (metric === 'weightKg' && goal.targetWeightKg > 0) {
     targetValue = kgToDisplayNumber(goal.targetWeightKg, unit)
     targetLabel = `目标 ${formatWeight(goal.targetWeightKg, unit)}`
-  } else if (metric === 'bodyFatPct') {
+  } else if (metric === 'bodyFatPct' && goal.targetBodyFatPct > 0) {
     targetValue = goal.targetBodyFatPct
     targetLabel = `目标 ${goal.targetBodyFatPct}%`
   }
@@ -182,30 +192,30 @@ export default function BodyPage() {
             </Text>
           </View>
           <View className="body-range">
-            <SegmentedControl
-              compact
-              options={RANGE_OPTIONS}
-              value={range}
-              onChange={setRange}
-            />
+            <SegmentedControl compact options={RANGE_OPTIONS} value={range} onChange={setRange} />
           </View>
         </View>
       </View>
 
       <View className="body-chart">
-        <TrajectoryChart
-          canvasId="body-trajectory"
-          points={chartPoints}
-          unit={metricUnit}
-          targetValue={targetValue}
-          targetLabel={targetLabel}
-        />
-        {chartPoints.length === 0 ? (
-          <Text className="body-chart__empty">当前区间暂无体测记录</Text>
-        ) : null}
+        {chartPoints.length > 0 ? (
+          <TrajectoryChart
+            canvasId="body-trajectory"
+            points={chartPoints}
+            unit={metricUnit}
+            targetValue={targetValue}
+            targetLabel={targetLabel}
+          />
+        ) : (
+          <Text className="body-chart__empty">
+            {bodyRecords.length === 0
+              ? '还没有体测记录，点击下方按钮录入你的第一条身体数据。'
+              : `当前区间暂无${metricLabel}数据`}
+          </Text>
+        )}
         <View className="body-chart__cta">
           <Button className="btn-primary" onClick={handleOpenBodyLog}>
-            记录今日身体数据
+            {bodyRecords.length === 0 ? '记录首次身体数据' : '记录今日身体数据'}
           </Button>
         </View>
       </View>
@@ -219,15 +229,18 @@ export default function BodyPage() {
             <Text className="body-table__cell body-table__cell--num">较初始</Text>
           </View>
           {CIRCUMFERENCE_ROWS.map((row) => {
-            const currentVal = latestRecord ? latestRecord[row.key] : null
-            const earliestVal = earliestRecord ? earliestRecord[row.key] : null
+            const values = sortedAsc
+              .map((rec) => rec[row.key])
+              .filter((v): v is number => v !== null && Number.isFinite(v) && v > 0)
+            const currentVal = values.length > 0 ? values[values.length - 1] : null
+            const earliestVal = values.length > 1 ? values[0] : null
             const diff =
               currentVal !== null && earliestVal !== null ? currentVal - earliestVal : null
             return (
               <View key={row.key} className="body-table__row">
                 <Text className="body-table__cell body-table__cell--part">{row.label}</Text>
                 <Text className="body-table__cell body-table__cell--num tabular-nums">
-                  {currentVal !== null ? `${formatFixedOne(currentVal)} cm` : '--'}
+                  {currentVal !== null ? `${formatFixedOne(currentVal)} cm` : '未记录'}
                 </Text>
                 <Text className="body-table__cell body-table__cell--num tabular-nums">
                   {diff !== null ? formatSignedDelta(diff, 'cm') : '--'}
@@ -241,22 +254,31 @@ export default function BodyPage() {
       <View className="body-history">
         <Text className="body-section-title">历史体测记录</Text>
         <View className="body-history__list">
-          {historyRows.map((record) => (
-            <View key={record.id} className="body-history-row">
-              <View className="body-history-row__top">
-                <Text className="body-history-row__date tabular-nums">{record.date}</Text>
-                <View className="body-history-row__delete" onClick={() => handleDelete(record)}>
-                  <Text className="body-history-row__delete-text">删除</Text>
+          {historyRows.map((record) => {
+            const parts: string[] = [formatWeight(record.weightKg, unit)]
+            if (record.bodyFatPct !== null && record.bodyFatPct > 0) {
+              parts.push(`体脂 ${record.bodyFatPct}%`)
+            }
+            if (record.waistCm !== null && record.waistCm > 0) {
+              parts.push(`腰围 ${record.waistCm} cm`)
+            }
+            return (
+              <View key={record.id} className="body-history-row">
+                <View className="body-history-row__top">
+                  <Text className="body-history-row__date tabular-nums">{record.date}</Text>
+                  <View className="body-history-row__delete" onClick={() => handleDelete(record)}>
+                    <Text className="body-history-row__delete-text">删除</Text>
+                  </View>
                 </View>
+                <Text className="body-history-row__metrics tabular-nums">
+                  {parts.join(' · ')}
+                </Text>
+                {record.note ? (
+                  <Text className="body-history-row__note">{record.note}</Text>
+                ) : null}
               </View>
-              <Text className="body-history-row__metrics tabular-nums">
-                {`${formatWeight(record.weightKg, unit)} · 体脂 ${record.bodyFatPct}% · 腰围 ${record.waistCm} cm`}
-              </Text>
-              {record.note ? (
-                <Text className="body-history-row__note">{record.note}</Text>
-              ) : null}
-            </View>
-          ))}
+            )
+          })}
           {historyRows.length === 0 ? (
             <Text className="body-history__empty">还没有体测记录</Text>
           ) : null}
