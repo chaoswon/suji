@@ -29,7 +29,11 @@ export default function ProfilePage() {
   const preferences = useSujiStore((state) => state.preferences)
   const exercises = useSujiStore((state) => state.exercises)
   const sessions = useSujiStore((state) => state.sessions)
-  const updateProfile = useSujiStore((state) => state.updateProfile)
+  const mode = useSujiStore((state) => state.mode)
+  const userId = useSujiStore((state) => state.userId)
+  const authLoading = useSujiStore((state) => state.authLoading)
+  const authError = useSujiStore((state) => state.authError)
+  const startUsingAccount = useSujiStore((state) => state.startUsingAccount)
   const updatePreferences = useSujiStore((state) => state.updatePreferences)
   const resetDemoData = useSujiStore((state) => state.resetDemoData)
 
@@ -68,32 +72,13 @@ export default function ProfilePage() {
     updatePreferences({ restSeconds: parsed })
   }
 
-  const handleWechatTap = () => {
-    const linked = profile.isWechatLinked
-    if (linked) {
-      Taro.showModal({
-        title: '微信与手机号',
-        content: `当前已绑定 ${profile.phoneMasked || '微信账号'}，可以解除绑定。`,
-        confirmText: '解除绑定',
-        confirmColor: '#D93829',
-      }).then((result) => {
-        if (result.confirm) {
-          updateProfile({ isWechatLinked: false, phoneMasked: '' })
-          Taro.showToast({ title: '已解除绑定', icon: 'none' })
-        }
-      })
-      return
+  const handleStartUsing = async () => {
+    const loggedIn = await startUsingAccount()
+    if (loggedIn) {
+      Taro.showToast({ title: '已进入真实账户', icon: 'success' })
+    } else {
+      Taro.showToast({ title: '暂时无法登录，请稍后重试', icon: 'none' })
     }
-    Taro.showModal({
-      title: '绑定微信与手机号',
-      content: '确认绑定当前微信与手机号？',
-      confirmText: '确认绑定',
-    }).then((result) => {
-      if (result.confirm) {
-        updateProfile({ isWechatLinked: true, phoneMasked: '138****6420' })
-        Taro.showToast({ title: '绑定成功', icon: 'none' })
-      }
-    })
   }
 
   const handleReset = () => {
@@ -196,15 +181,31 @@ export default function ProfilePage() {
             />
           </View>
         </View>
-        <View className="profile-ledger__row" onClick={handleWechatTap}>
-          <Text className="profile-ledger__label">微信与手机号</Text>
-          <Text className="profile-ledger__value tabular-nums">
-            {profile.isWechatLinked ? profile.phoneMasked || '已绑定' : '点击绑定'}
+        <View className="profile-ledger__row">
+          <Text className="profile-ledger__label">账户状态</Text>
+          <Text className={`profile-ledger__value${mode === 'demo' ? ' profile-ledger__value--demo' : ''}`}>
+            {mode === 'account' ? '已登录账户' : '演示模式'}
           </Text>
         </View>
-        <View className="profile-ledger__row" onClick={handleReset}>
-          <Text className="danger-action">重置演示数据</Text>
-        </View>
+        {authError ? <Text className="profile-empty">{authError}</Text> : null}
+        {mode === 'account' ? (
+          <View className="profile-ledger__row">
+            <Text className="profile-ledger__label">微信账号</Text>
+            <Text className="profile-ledger__value tabular-nums">
+              {profile.phoneMasked || `账户 ${userId?.slice(0, 8) || ''}`}
+            </Text>
+          </View>
+        ) : (
+          <View className="profile-ledger__row" onClick={authLoading ? undefined : handleStartUsing}>
+            <Text className="profile-ledger__label">开始真实使用</Text>
+            <Text className="text-action">{authLoading ? '登录中…' : '微信登录'}</Text>
+          </View>
+        )}
+        {mode === 'demo' ? (
+          <View className="profile-ledger__row" onClick={handleReset}>
+            <Text className="danger-action">重置演示数据</Text>
+          </View>
+        ) : null}
       </View>
     </View>
   )

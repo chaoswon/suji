@@ -97,7 +97,7 @@ export default function TodayPage() {
   }
 
   let goalProgress = 0
-  if (latestRecord) {
+  if (latestRecord && goal.targetWeightKg > 0) {
     const span = goal.startWeightKg - goal.targetWeightKg
     if (Math.abs(span) < 0.01) {
       goalProgress = 1

@@ -1,5 +1,7 @@
 export type WeightUnit = 'kg' | 'lb';
 
+export type AppMode = 'demo' | 'account';
+
 export type GoalPhase = 'cut' | 'bulk' | 'maintain';
 
 export type MuscleGroup = '胸' | '背' | '腿' | '肩' | '核心' | '手臂';
