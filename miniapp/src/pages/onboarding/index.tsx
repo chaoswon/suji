@@ -344,6 +344,12 @@ export default function OnboardingPage() {
     Taro.switchTab({ url: '/pages/today/index' })
   }
 
+  const handleSkipLogin = () => {
+    Taro.navigateBack().catch(() => {
+      Taro.switchTab({ url: '/pages/today/index' })
+    })
+  }
+
   const handleSkipPlan = () => {
     completeOnboarding()
     Taro.switchTab({ url: '/pages/today/index' })
@@ -354,7 +360,14 @@ export default function OnboardingPage() {
   return (
     <View className="page-container onboard-page">
       <View className="onboard-topband">
-        <TopBar variant="brand" rightText={`步骤 ${step} / 3`} surface="band" />
+        <TopBar
+          variant="page"
+          title="档案设置"
+          rightText={`步骤 ${step} / 3`}
+          showBack
+          surface="band"
+          onBack={handleSkipLogin}
+        />
         <View className="onboard-intro">
           {step === 1 ? (
             <>
@@ -411,6 +424,9 @@ export default function OnboardingPage() {
             <Button className="btn-primary" disabled={loggingIn} onClick={handleWechatLogin}>
               {loggingIn ? '正在微信登录...' : '微信一键登录并继续'}
             </Button>
+            <View className="onboard-secondary" onClick={handleSkipLogin}>
+              <Text className="text-action">暂不登录，先体验</Text>
+            </View>
           </View>
         </View>
       ) : null}

@@ -99,7 +99,8 @@ export default function ProfilePage() {
     }).then((result) => {
       if (result.confirm) {
         logout()
-        Taro.reLaunch({ url: '/pages/onboarding/index' })
+        Taro.showToast({ title: '已退出登录', icon: 'none' })
+        Taro.switchTab({ url: '/pages/today/index' })
       }
     })
   }
@@ -159,11 +160,8 @@ export default function ProfilePage() {
       <View className="profile-band">
         <View className="profile-band__head">
           <Text className="profile-band__title">当前阶段目标</Text>
-          <View
-            className="profile-link-hit"
-            onClick={auth.isLoggedIn ? handleOpenEdit : handleOpenOnboarding}
-          >
-            <Text className="text-action">{auth.isLoggedIn ? '调整' : '去设置'}</Text>
+          <View className="profile-link-hit" onClick={handleOpenEdit}>
+            <Text className="text-action">调整</Text>
           </View>
         </View>
         <View className="profile-ledger__row">

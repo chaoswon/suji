@@ -340,3 +340,29 @@
   font-size: var(--text-sm);
   color: var(--ink-muted);
 }
+
+.today-login-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 20px;
+  background-color: var(--bg-surface);
+  transition: background-color 160ms var(--ease-out);
+}
+
+.today-login-bar:active {
+  background-color: var(--accent-tint);
+}
+
+.today-login-bar__text {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+  line-height: 1.4;
+  margin-right: 12px;
+}
+
+.today-login-bar__cta {
+  flex-shrink: 0;
+}

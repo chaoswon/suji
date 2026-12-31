@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Button, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import CadenceStrip from '@/components/CadenceStrip/index'
@@ -23,7 +23,6 @@ import {
 import './index.css'
 
 const DAY_MS = 24 * 60 * 60 * 1000
-let hasAutoGuidedOnboarding = false
 
 function getThirtyDayBaseline(records: BodyRecord[], latest: BodyRecord): BodyRecord {
   const targetTime = parseDateKey(latest.date).getTime() - 30 * DAY_MS
@@ -39,9 +38,7 @@ function getThirtyDayBaseline(records: BodyRecord[], latest: BodyRecord): BodyRe
 export default function TodayPage() {
   const [swapOpen, setSwapOpen] = useState(false)
 
-  const hydrated = useSujiStore((state) => state.hydrated)
   const auth = useSujiStore((state) => state.auth)
-  const onboardingCompleted = useSujiStore((state) => state.onboardingCompleted)
   const activeWorkout = useSujiStore((state) => state.activeWorkout)
   const plans = useSujiStore((state) => state.plans)
   const sessions = useSujiStore((state) => state.sessions)
@@ -51,18 +48,8 @@ export default function TodayPage() {
   const startWorkout = useSujiStore((state) => state.startWorkout)
 
   const unit = preferences.weightUnit
-  const needsSetup = !auth.isLoggedIn || !onboardingCompleted
   const todayWeekday = getTodayWeekday()
   const todayWeekdayLabel = getWeekdayLabel(todayWeekday)
-
-  useEffect(() => {
-    if (hydrated && !auth.isLoggedIn && !hasAutoGuidedOnboarding) {
-      hasAutoGuidedOnboarding = true
-      Taro.navigateTo({ url: '/pages/onboarding/index' }).catch(() => {
-        // Stay on welcome band if navigation fails
-      })
-    }
-  }, [hydrated, auth.isLoggedIn])
 
   const orderedSessions = useMemo(
     () => [...sessions].sort((a, b) => b.startedAt - a.startedAt),
@@ -168,43 +155,6 @@ export default function TodayPage() {
     Taro.navigateTo({ url: '/pages/goal/index' })
   }
 
-  if (needsSetup) {
-    return (
-      <View className="page-container today-page">
-        <View className="today-topband">
-          <TopBar variant="brand" rightText={formatChineseDate(new Date())} surface="band" />
-          <View className="today-focus">
-            <Text className="today-focus__title">建立你的个人训练与体态档案</Text>
-            <Text className="today-focus__meta">
-              微信登录后录入身体数据、阶段目标与一周部位分化课表，即可开始记录。
-            </Text>
-            <Button className="btn-primary today-focus__cta" onClick={handleOpenOnboarding}>
-              {auth.isLoggedIn ? '继续完成档案与课表设置' : '微信登录并开始设置'}
-            </Button>
-          </View>
-        </View>
-
-        <View className="today-setup">
-          <Text className="today-heading">开始前的三项准备</Text>
-          <View className="today-setup__list hairline-top hairline-bottom">
-            <View className="today-setup__row hairline-bottom">
-              <Text className="today-setup__title">微信登录与称呼</Text>
-              <Text className="today-setup__desc">确认个人身份并建立本地持久档案</Text>
-            </View>
-            <View className="today-setup__row hairline-bottom">
-              <Text className="today-setup__title">录入身体数据与目标</Text>
-              <Text className="today-setup__desc">记录初始体重、体脂围度与每周训练频次</Text>
-            </View>
-            <View className="today-setup__row">
-              <Text className="today-setup__title">配置一周部位分化课表</Text>
-              <Text className="today-setup__desc">按周一至周日安排不同训练部位与休息日</Text>
-            </View>
-          </View>
-        </View>
-      </View>
-    )
-  }
-
   return (
     <View className="page-container today-page">
       <View className="today-topband">
@@ -275,6 +225,18 @@ export default function TodayPage() {
           )}
         </View>
       </View>
+
+      {!auth.isLoggedIn ? (
+        <View
+          className="today-login-bar hairline-top hairline-bottom"
+          onClick={handleOpenOnboarding}
+        >
+          <Text className="today-login-bar__text">
+            可直接体验全部功能，登录后建立个人档案
+          </Text>
+          <Text className="text-action today-login-bar__cta">微信登录</Text>
+        </View>
+      ) : null}
 
       <View className="today-cadence">
         <View className="today-row-head">
