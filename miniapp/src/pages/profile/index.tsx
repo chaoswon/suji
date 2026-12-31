@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
+import FancyDaysEntry from '@/components/FancyDaysEntry/index'
 import SegmentedControl from '@/components/SegmentedControl/index'
 import TopBar from '@/components/TopBar/index'
 import { useSujiStore } from '@/store/useSujiStore'
@@ -240,6 +241,13 @@ export default function ProfilePage() {
             <Text className="danger-action">退出登录并清空本地数据</Text>
           </View>
         ) : null}
+      </View>
+
+      <View className="profile-band profile-band--spaced">
+        <View className="profile-band__head">
+          <Text className="profile-band__title">更多作品</Text>
+        </View>
+        <FancyDaysEntry />
       </View>
     </View>
   )

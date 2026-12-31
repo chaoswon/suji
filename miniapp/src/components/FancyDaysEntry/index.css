@@ -1,0 +1,67 @@
+.fancydays-entry {
+  display: flex;
+  align-items: center;
+  padding: 16px 20px;
+  background-color: var(--bg-surface);
+  transition: background-color 160ms var(--ease-out);
+}
+
+.fancydays-entry:active {
+  background-color: var(--accent-tint);
+}
+
+.fancydays-entry--compact {
+  border-top: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.fancydays-entry__logo {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  margin-right: 14px;
+}
+
+.fancydays-entry__main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.fancydays-entry__title {
+  font-size: var(--text-body);
+  font-weight: 600;
+  color: var(--ink-primary);
+  line-height: 1.35;
+}
+
+.fancydays-entry__sub {
+  margin-top: 3px;
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+  line-height: 1.4;
+}
+
+.fancydays-entry__side {
+  display: flex;
+  align-items: center;
+  margin-left: 12px;
+  flex-shrink: 0;
+}
+
+.fancydays-entry__chevron {
+  width: 8px;
+  height: 8px;
+  border-top: 1.5px solid var(--ink-muted);
+  border-right: 1.5px solid var(--ink-muted);
+  transform: rotate(45deg);
+  margin-left: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fancydays-entry {
+    transition: none;
+  }
+}
