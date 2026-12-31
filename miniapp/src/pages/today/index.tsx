@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { Button, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import CadenceStrip from '@/components/CadenceStrip/index'
-import FancyDaysEntry from '@/components/FancyDaysEntry/index'
 import TopBar from '@/components/TopBar/index'
 import { useSujiStore } from '@/store/useSujiStore'
 import type { BodyRecord } from '@/types/domain'
@@ -339,11 +338,6 @@ export default function TodayPage() {
         ) : (
           <Text className="today-empty">完成首次训练后，这里会汇总你的训练容量与时长。</Text>
         )}
-      </View>
-
-      <View className="today-partner">
-        <Text className="today-heading today-partner__title">更多作品</Text>
-        <FancyDaysEntry compact />
       </View>
 
       {swapOpen ? (
